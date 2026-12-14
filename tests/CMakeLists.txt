@@ -11,5 +11,7 @@ function(lml_add_test name)
   gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60)
 endfunction()
 
+lml_add_test(test_se3_jacobians lml_core)
 lml_add_test(test_voxel_map lml_core)
+lml_add_test(test_registration lml_core)
 lml_add_test(test_kitti_io lml_core)
