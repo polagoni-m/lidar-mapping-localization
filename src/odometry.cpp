@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 namespace lml {
@@ -26,14 +27,31 @@ Cloud range_filter(const Cloud& in, double rmin, double rmax) {
 
 }  // namespace
 
+double sweep_time(const Vec3& p) { return 0.5 * (-std::atan2(p.y(), p.x()) / M_PI + 1.0); }
+
+Cloud deskew_cloud(const Cloud& cloud, const Vec6& xi_per_sweep, double sign) {
+  Cloud out(cloud.size());
+  for (std::size_t i = 0; i < cloud.size(); ++i) {
+    const double s = sign * (sweep_time(cloud[i]) - 0.5);
+    out[i] = SE3::exp(s * xi_per_sweep) * cloud[i];
+  }
+  return out;
+}
+
 LidarOdometry::LidarOdometry(const OdometryParams& params)
     : params_(params), map_(params.map_voxel, params.max_points_per_voxel) {}
 
-OdometryFrame LidarOdometry::process(const Cloud& scan) {
+OdometryFrame LidarOdometry::process(const Cloud& scan, double stamp) {
   const auto t0 = std::chrono::steady_clock::now();
   OdometryFrame out;
   const Cloud filtered = range_filter(scan, params_.min_range, params_.max_range);
-  const Cloud frame = voxel_downsample(filtered, params_.frame_voxel);
+  Cloud frame = voxel_downsample(filtered, params_.frame_voxel);
+  const double dt = stamp - last_stamp_;
+  last_stamp_ = stamp;
+  if (initialized_ && params_.deskew && dt > 1e-3) {
+    // velocity_ spans one frame interval dt; a sweep lasts scan_period.
+    frame = deskew_cloud(frame, velocity_.log() * (params_.scan_period / dt), params_.deskew_sign);
+  }
 
   if (!initialized_) {
     initialized_ = true;
@@ -72,6 +90,9 @@ OdometryFrame LidarOdometry::process(const Cloud& scan) {
     out.is_keyframe = true;
     out.keyframe_cloud = frame;
     last_keyframe_pose_ = pose_;
+    if (params_.scan_to_scan) {
+      map_.clear();
+    }
     map_.add(transform_cloud(pose_, frame));
     map_.remove_far(pose_.translation(), params_.local_map_radius);
   }
