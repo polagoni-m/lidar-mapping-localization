@@ -1,0 +1,11 @@
+build/
+build-*/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Dataset files are never committed (KITTI is CC BY-NC-SA 3.0).
+data/
+*.bin
+!tests/fixtures/**/*.bin
+maps/
