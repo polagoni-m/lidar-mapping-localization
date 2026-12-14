@@ -9,16 +9,16 @@
 namespace lml {
 
 struct OdometryParams {
-  double min_range = 3.0;          ///< removes the ego vehicle
+  double min_range = 3.0;  ///< removes the ego vehicle
   double max_range = 80.0;
-  double frame_voxel = 0.5;        ///< scan downsampling for map insertion and keyframes
-  double source_voxel = 1.0;       ///< scan downsampling for registration
+  double frame_voxel = 0.5;   ///< scan downsampling for map insertion and keyframes
+  double source_voxel = 1.0;  ///< scan downsampling for registration
   double map_voxel = 1.0;
   int max_points_per_voxel = 20;
-  double local_map_radius = 100.0; ///< voxels further than this from the pose are dropped
-  double keyframe_distance = 2.0;  ///< metres
+  double local_map_radius = 100.0;  ///< voxels further than this from the pose are dropped
+  double keyframe_distance = 2.0;   ///< metres
   double keyframe_angle_deg = 10.0;
-  int covariance_knn = 10;         ///< GICP source covariance neighbours
+  int covariance_knn = 10;  ///< GICP source covariance neighbours
   /// Ablation: register against the last keyframe only (scan-to-scan) instead of the local map.
   bool scan_to_scan = false;
   /// Motion compensation: each point is moved with the constant-velocity motion according to its
@@ -36,7 +36,7 @@ double sweep_time(const Vec3& p);
 Cloud deskew_cloud(const Cloud& cloud, const Vec6& xi_per_sweep, double sign = 1.0);
 
 struct OdometryFrame {
-  SE3 pose;              ///< map <- scan
+  SE3 pose;  ///< map <- scan
   bool is_keyframe = false;
   int iterations = 0;
   double fitness = 0.0;

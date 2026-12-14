@@ -76,13 +76,15 @@ int main(int argc, char** argv) {
     Args a(argc, argv);
     if (!a.has("map") || !a.has("drive") || !a.has("out")) {
       std::cerr << "usage: lml_reloc --map FILE --drive DIR --oxts DIR --calib-imu FILE --out DIR\n"
-                   "  [--revisit-radius M] [--revisit-min-gap S] [--negatives DIR1,DIR2] [--negative-stride N]\n"
+                   "  [--revisit-radius M] [--revisit-min-gap S] [--negatives DIR1,DIR2] "
+                   "[--negative-stride N]\n"
                    "  [--success-trans M] [--success-rot DEG] [--method point_to_plane|gicp]\n";
       return 2;
     }
     const std::string out_dir = a.required("out");
     std::filesystem::create_directories(out_dir);
-    const Drive drive = load_drive(a.required("drive"), a.required("oxts"), a.required("calib-imu"));
+    const Drive drive =
+        load_drive(a.required("drive"), a.required("oxts"), a.required("calib-imu"));
     RelocParams rp;
     rp.reg.method = method_from_string(a.str("method", "point_to_plane"));
     rp.verify_top = a.integer("verify-top", rp.verify_top);
@@ -152,8 +154,8 @@ int main(int argc, char** argv) {
         t.err_r.push_back(er);
       }
       csv << set << ',' << dname << ',' << frame << ',' << r.accepted << ',' << success << ','
-          << gt_dist << ',' << r.match << ',' << r.sc_distance << ',' << r.fitness << ','
-          << r.rmse << ',' << et << ',' << er << ',' << r.verified << ',' << r.ms << '\n';
+          << gt_dist << ',' << r.match << ',' << r.sc_distance << ',' << r.fitness << ',' << r.rmse
+          << ',' << et << ',' << er << ',' << r.verified << ',' << r.ms << '\n';
     };
 
     for (std::size_t i = 0; i < drive.frames.size(); ++i) {
@@ -213,9 +215,8 @@ int main(int argc, char** argv) {
          << ", \"success_rate\": " << (t.n ? static_cast<double>(t.success) / t.n : 0.0)
          << ", \"accept_rate\": " << (t.n ? static_cast<double>(t.accepted) / t.n : 0.0)
          << ", \"median_err_trans_m\": " << median(t.err_t)
-         << ", \"median_err_rot_deg\": " << median(t.err_r)
-         << ", \"median_ms\": " << median(t.ms) << ", \"p95_ms\": " << pct(t.ms, 0.95) << "}"
-         << (++k < tallies.size() ? "," : "") << "\n";
+         << ", \"median_err_rot_deg\": " << median(t.err_r) << ", \"median_ms\": " << median(t.ms)
+         << ", \"p95_ms\": " << pct(t.ms, 0.95) << "}" << (++k < tallies.size() ? "," : "") << "\n";
       std::cerr << name << ": " << t.success << "/" << t.n << " success, " << t.accepted
                 << " accepted, " << t.wrong << " wrong accepts\n";
     }

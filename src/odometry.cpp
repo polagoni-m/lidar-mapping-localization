@@ -72,8 +72,8 @@ OdometryFrame LidarOdometry::process(const Cloud& scan, double stamp) {
   }
   const SE3 prediction = pose_ * velocity_;  // constant velocity model
   const auto t_reg = std::chrono::steady_clock::now();
-  const RegistrationResult reg = register_scan_to_map(
-      source, covs.empty() ? nullptr : &covs, map_, prediction, params_.reg);
+  const RegistrationResult reg =
+      register_scan_to_map(source, covs.empty() ? nullptr : &covs, map_, prediction, params_.reg);
   out.register_ms = ms_since(t_reg);
 
   velocity_ = pose_.inverse() * reg.T;

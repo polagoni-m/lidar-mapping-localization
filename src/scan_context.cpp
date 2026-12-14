@@ -16,8 +16,7 @@ ScanContext make_scan_context(const Cloud& scan, const ScanContextParams& p) {
     }
     const double az = std::atan2(pt.y(), pt.x()) + M_PI;  // [0, 2 pi]
     const int ring = std::min(p.rings - 1, static_cast<int>(r / p.max_range * p.rings));
-    const int sector =
-        std::min(p.sectors - 1, static_cast<int>(az / (2.0 * M_PI) * p.sectors));
+    const int sector = std::min(p.sectors - 1, static_cast<int>(az / (2.0 * M_PI) * p.sectors));
     const double h = std::max(0.0, pt.z() + p.height_offset);
     sc(ring, sector) = std::max(sc(ring, sector), h);
   }

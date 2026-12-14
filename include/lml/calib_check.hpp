@@ -51,9 +51,9 @@ double alignment_score(const std::vector<CalibFrame>& frames, const CameraCalib&
                        const SE3& T_cam_velo, bool coarse = false);
 
 struct CalibCheckParams {
-  double grid_rot_deg = 0.5;     ///< neighbourhood used by the miscalibration statistic
+  double grid_rot_deg = 0.5;  ///< neighbourhood used by the miscalibration statistic
   double grid_trans_m = 0.05;
-  double refine_rot_deg = 1.0;   ///< initial steps of the refinement search
+  double refine_rot_deg = 1.0;  ///< initial steps of the refinement search
   double refine_trans_m = 0.10;
   double refine_min_rot_deg = 0.05;
   double refine_min_trans_m = 0.005;

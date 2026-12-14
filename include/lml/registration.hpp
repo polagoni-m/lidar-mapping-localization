@@ -28,13 +28,13 @@ struct RegistrationParams {
 };
 
 struct RegistrationResult {
-  SE3 T;                       ///< target <- source
+  SE3 T;  ///< target <- source
   int iterations = 0;
   bool converged = false;
   int num_correspondences = 0;
-  double fitness = 0.0;        ///< fraction of source points with a neighbour within inlier_distance
-  double rmse = 0.0;           ///< RMS nearest-neighbour distance of those inliers
-  Mat6 hessian = Mat6::Zero(); ///< Gauss-Newton J^T W J at the solution (tangent order: rho, phi)
+  double fitness = 0.0;  ///< fraction of source points with a neighbour within inlier_distance
+  double rmse = 0.0;     ///< RMS nearest-neighbour distance of those inliers
+  Mat6 hessian = Mat6::Zero();  ///< Gauss-Newton J^T W J at the solution (tangent order: rho, phi)
 };
 
 using Jacobian1x6 = Eigen::Matrix<double, 1, 6>;

@@ -14,35 +14,35 @@ namespace lml {
 
 struct Keyframe {
   int id = 0;
-  int frame_index = 0;   ///< position in the drive's frame list
+  int frame_index = 0;  ///< position in the drive's frame list
   double stamp = 0.0;
-  SE3 odom_pose;         ///< odometry pose (map <- scan)
-  Cloud cloud;           ///< downsampled scan in the sensor frame
+  SE3 odom_pose;  ///< odometry pose (map <- scan)
+  Cloud cloud;    ///< downsampled scan in the sensor frame
   ScanContext sc;
   Eigen::VectorXd key;
 };
 
 struct LoopParams {
   ScanContextParams sc;
-  double min_time_gap = 30.0;    ///< seconds between query and candidate
-  int num_candidates = 10;       ///< ring-key nearest neighbours checked with the full distance
-  double sc_threshold = 0.35;    ///< accept Scan Context matches below this distance
-  double radius_search = 8.0;    ///< metres around the current estimate (0 disables)
-  int submap_half_window = 5;    ///< keyframes on each side of the match used as ICP target
+  double min_time_gap = 30.0;  ///< seconds between query and candidate
+  int num_candidates = 10;     ///< ring-key nearest neighbours checked with the full distance
+  double sc_threshold = 0.35;  ///< accept Scan Context matches below this distance
+  double radius_search = 8.0;  ///< metres around the current estimate (0 disables)
+  int submap_half_window = 5;  ///< keyframes on each side of the match used as ICP target
   double submap_voxel = 0.5;
-  double min_fitness = 0.6;      ///< ICP verification thresholds
+  double min_fitness = 0.6;  ///< ICP verification thresholds
   double max_rmse = 0.25;
-  RegistrationParams reg;        ///< ICP used for verification
+  RegistrationParams reg;  ///< ICP used for verification
 };
 
 struct LoopCandidate {
   int query = -1;
   int match = -1;
-  SE3 T_match_query;             ///< relative pose from verification ICP
+  SE3 T_match_query;  ///< relative pose from verification ICP
   double sc_distance = 1.0;
   double fitness = 0.0;
   double rmse = 0.0;
-  std::string source;            ///< "scan_context" or "radius"
+  std::string source;  ///< "scan_context" or "radius"
 };
 
 /// Detects loop closures for the newest keyframe: Scan Context retrieval (ring key k-NN, then

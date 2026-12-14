@@ -58,8 +58,7 @@ void PoseGraph::add_prior(int id, const SE3& pose, const PoseSigmas& sigmas) {
       static_cast<gtsam::Key>(id), to_gtsam(pose), make_noise(sigmas, false));
 }
 
-void PoseGraph::add_between(int i, int j, const SE3& T_ij, const PoseSigmas& sigmas,
-                            bool robust) {
+void PoseGraph::add_between(int i, int j, const SE3& T_ij, const PoseSigmas& sigmas, bool robust) {
   impl_->graph.emplace_shared<gtsam::BetweenFactor<gtsam::Pose3>>(
       static_cast<gtsam::Key>(i), static_cast<gtsam::Key>(j), to_gtsam(T_ij),
       make_noise(sigmas, robust));

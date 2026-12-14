@@ -40,8 +40,8 @@ RelocResult Relocalizer::localize(const Cloud& scan) const {
   for (std::size_t k = 0; k < map_.size(); ++k) {
     by_key.emplace_back((keys_[k] - key).norm(), static_cast<int>(k));
   }
-  const auto n_key = std::min<std::size_t>(by_key.size(),
-                                           static_cast<std::size_t>(params_.ring_key_candidates));
+  const auto n_key =
+      std::min<std::size_t>(by_key.size(), static_cast<std::size_t>(params_.ring_key_candidates));
   std::partial_sort(by_key.begin(), by_key.begin() + static_cast<std::ptrdiff_t>(n_key),
                     by_key.end());
   struct Cand {
@@ -51,7 +51,8 @@ RelocResult Relocalizer::localize(const Cloud& scan) const {
   };
   std::vector<Cand> cands;
   for (std::size_t i = 0; i < n_key; ++i) {
-    const auto [d, shift] = scan_context_distance(sc, sc_[static_cast<std::size_t>(by_key[i].second)]);
+    const auto [d, shift] =
+        scan_context_distance(sc, sc_[static_cast<std::size_t>(by_key[i].second)]);
     cands.push_back({d, by_key[i].second, shift});
   }
   std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.d < b.d; });

@@ -35,8 +35,7 @@ TEST(EdgeImage, InverseDistanceTransformMatchesBruteForce) {
           g = std::max(g, E.at(x, y) * std::pow(gamma, d));
         }
       }
-      EXPECT_NEAR(img.at(u, v), alpha * E.at(u, v) + (1.0 - alpha) * g, 1e-2)
-          << u << "," << v;
+      EXPECT_NEAR(img.at(u, v), alpha * E.at(u, v) + (1.0 - alpha) * g, 1e-2) << u << "," << v;
     }
   }
 }
@@ -47,8 +46,8 @@ TEST(LidarEdges, KeepsTheNearSideOfADepthJump) {
   for (int i = 0; i <= 40; ++i) {
     const double az = (-10.0 + 0.5 * i) * M_PI / 180.0;
     const double r = (i >= 18 && i <= 22) ? 5.0 : 10.0;
-    scan.push_back({static_cast<float>(r * std::cos(az)), static_cast<float>(r * std::sin(az)),
-                    0.0f, 0.0f});
+    scan.push_back(
+        {static_cast<float>(r * std::cos(az)), static_cast<float>(r * std::sin(az)), 0.0f, 0.0f});
   }
   const auto edges = lidar_depth_edges(scan, 0.5, 0.6);
   ASSERT_EQ(edges.size(), 2u);  // first and last pole points
@@ -65,8 +64,8 @@ TEST(LidarEdges, RingChangesAreNotEdges) {
     for (int i = 0; i < 20; ++i) {
       const double az = (-5.0 + 0.5 * i) * M_PI / 180.0;
       const double r = ring == 0 ? 20.0 : 8.0;
-      scan.push_back({static_cast<float>(r * std::cos(az)),
-                      static_cast<float>(r * std::sin(az)), 0.0f, 0.0f});
+      scan.push_back(
+          {static_cast<float>(r * std::cos(az)), static_cast<float>(r * std::sin(az)), 0.0f, 0.0f});
     }
   }
   EXPECT_TRUE(lidar_depth_edges(scan, 0.5, 0.6).empty());
@@ -124,8 +123,8 @@ SyntheticRig make_rig() {
         }
         const double rh = r * std::cos(el);
         scan.push_back({static_cast<float>(rh * std::cos(az)),
-                        static_cast<float>(rh * std::sin(az)),
-                        static_cast<float>(r * std::sin(el)), 0.0f});
+                        static_cast<float>(rh * std::sin(az)), static_cast<float>(r * std::sin(el)),
+                        0.0f});
       }
     }
     std::vector<LidarEdgePoint> pts = lidar_depth_edges(scan, 0.5, 0.6);

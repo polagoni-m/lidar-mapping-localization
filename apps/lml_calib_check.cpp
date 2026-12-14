@@ -80,10 +80,9 @@ int main(int argc, char** argv) {
       const char* kind;
       double magnitude;  // deg for rotation, m for translation
     };
-    const std::vector<Level> levels = {{"none", 0.0},        {"rotation", 0.5},
-                                       {"rotation", 1.0},    {"rotation", 2.0},
-                                       {"translation", 0.05}, {"translation", 0.10},
-                                       {"translation", 0.20}};
+    const std::vector<Level> levels = {
+        {"none", 0.0},         {"rotation", 0.5},     {"rotation", 1.0},    {"rotation", 2.0},
+        {"translation", 0.05}, {"translation", 0.10}, {"translation", 0.20}};
 
     std::ofstream csv(a.required("out"));
     csv << "drive,window_start,frames,edge_points,kind,magnitude,trial,inj_rot_deg,inj_trans_m,"
@@ -119,16 +118,15 @@ int main(int argc, char** argv) {
             const SE3 T_ref = refine_extrinsic(win, cam, T_bad, params, &evals);
             const SE3 corr = T_ref * T_bad.inverse();
             const SE3 resid = T_ref * T_true.inverse();
-            const double ms = std::chrono::duration<double, std::milli>(
-                                  std::chrono::steady_clock::now() - t0)
-                                  .count();
+            const double ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
+                    .count();
             csv << name << ',' << frames[w0] << ',' << window << ',' << npts << ',' << lv.kind
-                << ',' << lv.magnitude << ',' << t << ','
-                << d.tail<3>().norm() * 180.0 / M_PI << ',' << d.head<3>().norm() << ','
-                << s_true << ',' << s_bad << ',' << F_bad << ',' << F_true << ','
-                << corr.so3().log().norm() * 180.0 / M_PI << ',' << corr.translation().norm()
-                << ',' << resid.so3().log().norm() * 180.0 / M_PI << ','
-                << resid.translation().norm() << ',' << evals << ',' << ms << '\n';
+                << ',' << lv.magnitude << ',' << t << ',' << d.tail<3>().norm() * 180.0 / M_PI
+                << ',' << d.head<3>().norm() << ',' << s_true << ',' << s_bad << ',' << F_bad << ','
+                << F_true << ',' << corr.so3().log().norm() * 180.0 / M_PI << ','
+                << corr.translation().norm() << ',' << resid.so3().log().norm() * 180.0 / M_PI
+                << ',' << resid.translation().norm() << ',' << evals << ',' << ms << '\n';
           }
         }
         std::cerr << name << " window " << frames[w0] << ": F_true=" << F_true

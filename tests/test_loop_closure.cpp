@@ -46,7 +46,7 @@ TEST(LoopDetector, FindsAndVerifiesARevisitWithYawChange) {
   const Cloud town = test::make_town();
   Vec6 xi;
   xi << 0.6, -0.4, 0.0, 0.0, 0.0, 0.5;  // ~29 deg yaw, 0.7 m offset
-  const SE3 T_true = SE3::exp(xi);       // match <- query
+  const SE3 T_true = SE3::exp(xi);      // match <- query
 
   LoopParams p;
   p.min_time_gap = 10.0;

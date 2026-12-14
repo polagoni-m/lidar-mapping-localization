@@ -18,8 +18,7 @@ void LoopDetector::add(Keyframe kf) {
   keyframes_.push_back(std::move(kf));
 }
 
-std::optional<LoopCandidate> LoopDetector::verify(int query, int match,
-                                                  const SE3& init_match_query,
+std::optional<LoopCandidate> LoopDetector::verify(int query, int match, const SE3& init_match_query,
                                                   const std::vector<SE3>& poses) const {
   const auto& kq = keyframes_.at(static_cast<std::size_t>(query));
   const int n = static_cast<int>(keyframes_.size());
@@ -110,12 +109,11 @@ std::optional<LoopCandidate> LoopDetector::detect_latest(const std::vector<SE3>&
       }
     }
     if (nearest >= 0) {
-      const SE3 init = poses[static_cast<std::size_t>(nearest)].inverse() *
-                       poses[static_cast<std::size_t>(q)];
+      const SE3 init =
+          poses[static_cast<std::size_t>(nearest)].inverse() * poses[static_cast<std::size_t>(q)];
       if (auto c = verify(q, nearest, init, poses)) {
-        c->sc_distance = scan_context_distance(
-                             kq.sc, keyframes_[static_cast<std::size_t>(nearest)].sc)
-                             .first;
+        c->sc_distance =
+            scan_context_distance(kq.sc, keyframes_[static_cast<std::size_t>(nearest)].sc).first;
         c->source = "radius";
         return c;
       }

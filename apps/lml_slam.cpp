@@ -124,8 +124,8 @@ int main(int argc, char** argv) {
         }
       }
       lc << c.query << ',' << c.match << ',' << drive.frames[fq] << ',' << drive.frames[fm] << ','
-         << c.source << ',' << c.sc_distance << ',' << c.fitness << ',' << c.rmse << ','
-         << gt_dist << ',' << et << ',' << er << '\n';
+         << c.source << ',' << c.sc_distance << ',' << c.fitness << ',' << c.rmse << ',' << gt_dist
+         << ',' << et << ',' << er << '\n';
     }
 
     std::ofstream ft(out_dir + "/frame_times.csv");

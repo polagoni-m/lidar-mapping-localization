@@ -78,10 +78,10 @@ std::vector<SE3> oxts_to_imu_poses(const std::vector<OxtsPacket>& packets) {
     const double tx = scale * kEarthRadius * o.lon * kDeg;
     const double ty = scale * kEarthRadius * std::log(std::tan((90.0 + o.lat) * M_PI / 360.0));
     const double tz = o.alt;
-    const Mat3 R = (Eigen::AngleAxisd(o.yaw, Vec3::UnitZ()) *
-                    Eigen::AngleAxisd(o.pitch, Vec3::UnitY()) *
-                    Eigen::AngleAxisd(o.roll, Vec3::UnitX()))
-                       .toRotationMatrix();
+    const Mat3 R =
+        (Eigen::AngleAxisd(o.yaw, Vec3::UnitZ()) * Eigen::AngleAxisd(o.pitch, Vec3::UnitY()) *
+         Eigen::AngleAxisd(o.roll, Vec3::UnitX()))
+            .toRotationMatrix();
     poses.emplace_back(SO3::fitToSO3(R), Vec3(tx, ty, tz));
   }
   return poses;
@@ -168,8 +168,7 @@ std::vector<double> read_timestamps(const std::string& path) {
     int hh = 0;
     int mm = 0;
     double sec = 0.0;
-    if (std::sscanf(line.c_str(), "%d-%d-%d %d:%d:%lf", &year, &month, &day, &hh, &mm, &sec) !=
-        6) {
+    if (std::sscanf(line.c_str(), "%d-%d-%d %d:%d:%lf", &year, &month, &day, &hh, &mm, &sec) != 6) {
       throw std::runtime_error("malformed timestamp: " + line);
     }
     const double t = day * 86400.0 + hh * 3600.0 + mm * 60.0 + sec;

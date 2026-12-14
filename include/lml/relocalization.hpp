@@ -26,11 +26,11 @@ struct RelocParams {
 struct RelocResult {
   bool accepted = false;
   SE3 T_map_query;
-  int match = -1;           ///< map keyframe used
+  int match = -1;  ///< map keyframe used
   double sc_distance = 1.0;
   double fitness = 0.0;
   double rmse = 0.0;
-  int verified = 0;         ///< ICP verifications run
+  int verified = 0;  ///< ICP verifications run
   double ms = 0.0;
 };
 

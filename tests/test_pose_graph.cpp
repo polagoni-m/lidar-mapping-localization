@@ -92,8 +92,7 @@ TEST(PoseGraph, CauchyKernelIgnoresALoopWithAHugeInitialResidual) {
                   false);
   }
   const int last = static_cast<int>(f.odom.size()) - 1;
-  g.add_between(0, last, f.truth.front().inverse() * f.truth.back(), PoseSigmas{0.001, 0.01},
-                true);
+  g.add_between(0, last, f.truth.front().inverse() * f.truth.back(), PoseSigmas{0.001, 0.01}, true);
   g.optimize();
   EXPECT_GT(ate(g.poses(), f.truth), 0.8 * ate(f.odom, f.truth));
 }
