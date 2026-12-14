@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Cholesky>
@@ -163,6 +164,21 @@ RegistrationResult register_scan_to_map(const Cloud& source, const std::vector<M
   }
   evaluate_alignment(source, target, res.T, params.inlier_distance, &res.fitness, &res.rmse);
   return res;
+}
+
+RegistrationResult register_coarse_to_fine(const Cloud& source,
+                                           const std::vector<Mat3>* source_covs,
+                                           const VoxelMap& target, const SE3& init,
+                                           const RegistrationParams& params) {
+  SE3 T = init;
+  for (const auto& [gate, delta] : {std::pair<double, double>{8.0, 2.0}, {3.0, 1.0}}) {
+    RegistrationParams coarse = params;
+    coarse.max_correspondence_distance = gate;
+    coarse.huber_delta = delta;
+    coarse.max_iterations = 15;
+    T = register_scan_to_map(source, source_covs, target, T, coarse).T;
+  }
+  return register_scan_to_map(source, source_covs, target, T, params);
 }
 
 }  // namespace lml

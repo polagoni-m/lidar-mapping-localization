@@ -57,6 +57,13 @@ RegistrationResult register_scan_to_map(const Cloud& source, const std::vector<M
                                         const VoxelMap& target, const SE3& init,
                                         const RegistrationParams& params);
 
+/// Global-ish alignment from a rough guess (metres off): two coarse passes with wide
+/// correspondence gates (8 m, then 3 m) and a final pass with `params`.
+RegistrationResult register_coarse_to_fine(const Cloud& source,
+                                           const std::vector<Mat3>* source_covs,
+                                           const VoxelMap& target, const SE3& init,
+                                           const RegistrationParams& params);
+
 /// Fitness and RMSE of a cloud against a map for a given pose (no optimisation).
 void evaluate_alignment(const Cloud& source, const VoxelMap& target, const SE3& T,
                         double inlier_distance, double* fitness, double* rmse);

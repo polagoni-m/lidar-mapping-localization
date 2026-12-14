@@ -38,16 +38,9 @@ std::optional<LoopCandidate> LoopDetector::verify(int query, int match,
   if (params_.reg.method == RegistrationMethod::kGicp) {
     covs = estimate_covariances(source, 2.0, 10);
   }
-  // Coarse-to-fine correspondence gates: Scan Context only gives yaw, so the first pass must
-  // tolerate translation errors of a few metres.
-  RegistrationParams coarse = params_.reg;
-  coarse.max_correspondence_distance = 4.0;
-  coarse.huber_delta = 1.0;
-  coarse.max_iterations = 20;
-  const RegistrationResult r0 = register_scan_to_map(source, covs.empty() ? nullptr : &covs,
-                                                     submap, init_match_query, coarse);
-  const RegistrationResult r1 = register_scan_to_map(source, covs.empty() ? nullptr : &covs,
-                                                     submap, r0.T, params_.reg);
+  // Scan Context only gives yaw, so the alignment must tolerate metres of translation error.
+  const RegistrationResult r1 = register_coarse_to_fine(source, covs.empty() ? nullptr : &covs,
+                                                        submap, init_match_query, params_.reg);
   if (r1.fitness < params_.min_fitness || r1.rmse > params_.max_rmse) {
     return std::nullopt;
   }
