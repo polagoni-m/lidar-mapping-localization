@@ -41,4 +41,24 @@ inline Cloud make_street_scene(double spacing = 0.25, double noise = 0.01, unsig
   return c;
 }
 
+/// The street plus pillars of different heights scattered around it, which gives Scan Context
+/// a distinctive, non-symmetric signature.
+inline Cloud make_town(double spacing = 0.25, double noise = 0.01, unsigned seed = 7) {
+  Cloud c = make_street_scene(spacing, noise, seed);
+  std::mt19937 rng(seed + 1000);
+  std::normal_distribution<double> n(0.0, noise);
+  const double pillars[][3] = {{25.0, 12.0, 6.0},  {-30.0, 15.0, 3.0}, {10.0, -25.0, 9.0},
+                               {-18.0, -30.0, 4.5}, {40.0, -5.0, 2.0}, {-45.0, 2.0, 7.0},
+                               {5.0, 35.0, 5.0}};
+  for (const auto& pl : pillars) {
+    for (double z = -1.7; z < pl[2]; z += spacing) {
+      for (double a = 0.0; a < 2.0 * M_PI; a += 0.2) {
+        c.emplace_back(pl[0] + 1.5 * std::cos(a) + n(rng), pl[1] + 1.5 * std::sin(a) + n(rng),
+                       z + n(rng));
+      }
+    }
+  }
+  return c;
+}
+
 }  // namespace lml::test

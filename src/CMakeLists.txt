@@ -25,6 +25,9 @@ target_link_libraries(lml_gtsam INTERFACE ${GTSAM_LIBRARY} Boost::serialization 
 
 add_library(lml_mapping
   pose_graph.cpp
+  loop_closure.cpp
+  slam.cpp
+  map_io.cpp
 )
 target_link_libraries(lml_mapping PUBLIC lml_core PRIVATE lml_gtsam)
 target_compile_options(lml_mapping PRIVATE ${LML_WARNINGS})
