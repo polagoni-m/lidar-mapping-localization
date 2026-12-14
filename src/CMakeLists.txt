@@ -5,6 +5,7 @@ add_library(lml_core
   registration.cpp
   odometry.cpp
   trajectory.cpp
+  scan_context.cpp
 )
 target_include_directories(lml_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(lml_core PUBLIC Eigen3::Eigen Sophus::Sophus OpenMP::OpenMP_CXX)
