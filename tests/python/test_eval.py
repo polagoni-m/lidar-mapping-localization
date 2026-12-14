@@ -1,0 +1,99 @@
+import math
+import os
+import sys
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "python"))
+
+from lml_eval import calib_summary, reloc_summary  # noqa: E402
+from lml_eval.tables import fmt, markdown_table  # noqa: E402
+
+
+def test_fmt_and_table():
+    assert fmt(None) == "n/a"
+    assert fmt(True) == "yes"
+    assert fmt(3) == "3"
+    assert fmt(0.12345, 3) == "0.123"
+    t = markdown_table(["a", "b"], [[1, 2.5]])
+    assert t.splitlines()[0] == "| a | b |"
+    assert t.splitlines()[2] == "| 1 | 2.50 |"
+    with pytest.raises(ValueError):
+        markdown_table(["a"], [[1, 2]])
+
+
+def test_percentile_matches_numpy():
+    v = [3.0, 1.0, 4.0, 1.5, 9.0, 2.6]
+    for q in (0, 5, 50, 95, 100):
+        assert math.isclose(calib_summary.percentile(v, q), float(np.percentile(v, q)))
+
+
+def _row(drive, kind, mag, F, corr=0.2, resid=0.2):
+    return {
+        "drive": drive,
+        "kind": kind,
+        "magnitude": mag,
+        "F_perturbed": F,
+        "inj_rot_deg": mag if kind == "rotation" else 0.0,
+        "est_corr_rot_deg": corr,
+        "residual_rot_deg": resid,
+        "window_start": 0.0,
+        "ms": 1.0,
+    }
+
+
+def test_calib_threshold_comes_from_tuning_controls_only():
+    rows = [_row("tune", "none", 0.0, f) for f in (0.90, 0.95, 0.97, 0.99)]
+    rows += [_row("test", "none", 0.0, 0.10)]  # a test control must not move the threshold
+    rows += [_row("test", "rotation", 1.0, 0.5), _row("test", "rotation", 1.0, 0.95, corr=3.0, resid=1.0)]
+    s = calib_summary.summarize(rows, {"tune"})
+    assert math.isclose(s["threshold_F"], calib_summary.percentile([0.90, 0.95, 0.97, 0.99], 5.0))
+    levels = {(lv["kind"], lv["magnitude"]): lv for lv in s["levels"]}
+    assert levels[("none", 0.0)]["flag_rate"] == 1.0
+    rot = levels[("rotation", 1.0)]
+    assert rot["trials"] == 2
+    assert rot["flag_rate"] == 0.5
+    assert rot["refine_hit_bound_rate"] == 0.5
+    assert rot["residual_rot_below_0p5_deg"] == 0.5
+
+
+def test_reloc_success_by_distance():
+    rows = [
+        {"set": "heldout", "gt_dist_to_map_m": "0.4", "success": "1", "accepted": "1"},
+        {"set": "revisit", "gt_dist_to_map_m": "3.0", "success": "0", "accepted": "1"},
+        {"set": "revisit", "gt_dist_to_map_m": "3.5", "success": "0", "accepted": "0"},
+        {"set": "negative", "gt_dist_to_map_m": "-1", "success": "0", "accepted": "0"},
+    ]
+    bins = {b["bin_m"]: b for b in reloc_summary.success_by_distance(rows)}
+    assert bins["0-1"]["success_rate"] == 1.0
+    assert bins["2-4"]["queries"] == 2
+    assert bins["2-4"]["wrong_accepts"] == 1
+    assert bins["4-10"]["success_rate"] is None
+
+
+def _write_tum(path, xyz, yaw):
+    with open(path, "w") as f:
+        for i, (p, a) in enumerate(zip(xyz, yaw, strict=True)):
+            f.write(f"{0.1 * i:.3f} {p[0]} {p[1]} {p[2]} 0 0 {math.sin(a / 2)} {math.cos(a / 2)}\n")
+
+
+def test_trajectory_metrics_with_evo(tmp_path):
+    trajectory_metrics = pytest.importorskip("lml_eval.trajectory_metrics")
+    n = 400
+    s = np.linspace(0, 2 * math.pi, n)
+    gt = np.stack([60 * np.cos(s), 40 * np.sin(s), np.zeros(n)], axis=1)
+    yaw = s + math.pi / 2
+    _write_tum(tmp_path / "gt.tum", gt, yaw)
+    # A rigidly rotated copy: zero ATE after alignment, but a large end-point error.
+    c, si = math.cos(0.05), math.sin(0.05)
+    R = np.array([[c, -si, 0], [si, c, 0], [0, 0, 1]])
+    est = (R @ gt.T).T
+    _write_tum(tmp_path / "est.tum", est, yaw + 0.05)
+    m = trajectory_metrics.evaluate(
+        trajectory_metrics.load(str(tmp_path / "gt.tum")), trajectory_metrics.load(str(tmp_path / "est.tum"))
+    )
+    assert m.ate_rmse_m < 1e-6
+    assert m.frames == n
+    assert m.endpoint_error_m > 1.0
+    assert m.rpe_rot_mean_deg is not None and m.rpe_rot_mean_deg < 1e-3

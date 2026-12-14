@@ -1,0 +1,6 @@
+# Python tooling (evaluation and plots). C++ dependencies are listed in the README.
+evo==1.38.3
+numpy
+matplotlib
+pytest
+ruff==0.17.7
