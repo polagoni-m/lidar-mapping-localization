@@ -180,7 +180,7 @@ than 8 m between scans or more than 30 m of altitude change:
 
 ## Results
 
-Hardware for every timing: a laptop under WSL2, 4 OpenMP threads, Release build. All runs are
+Timing setup for every number: a laptop under WSL2, 4 OpenMP threads, Release build. All runs are
 offline.
 
 ### Odometry vs odometry + loop closure (drive 0027, real loop, 694 m)
