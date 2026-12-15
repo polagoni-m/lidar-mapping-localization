@@ -50,6 +50,26 @@ INSTANTIATE_TEST_SUITE_P(Methods, RegistrationTest,
                                            Case{RegistrationMethod::kGicp, "gicp"}),
                          [](const auto& info) { return std::string(info.param.name); });
 
+TEST(Registration, CoarseToFineRecoversAMultiMetreOffset) {
+  // Loop verification and relocalization start from a yaw-only guess with zero translation. The
+  // neighbour search only reaches the adjacent voxels, so this checks that the coarse passes
+  // still close a multi-metre offset over their iterations.
+  const Cloud town = test::make_town();
+  VoxelMap map(1.0, 20);
+  map.add(town);
+  Vec6 xi;
+  xi << 6.0, -3.0, 0.0, 0.0, 0.0, 0.08;  // 6.7 m offset, ~4.6 deg yaw
+  const SE3 T_true = SE3::exp(xi);
+  const Cloud scan =
+      voxel_downsample(transform_cloud(T_true.inverse(), test::make_town(0.25, 0.01, 31)), 1.0);
+  RegistrationParams params;
+  const RegistrationResult r = register_coarse_to_fine(scan, nullptr, map, SE3(), params);
+  const SE3 err = T_true.inverse() * r.T;
+  EXPECT_LT(err.translation().norm(), 0.05);
+  EXPECT_LT(err.so3().log().norm() * 180.0 / M_PI, 0.3);
+  EXPECT_GT(r.fitness, 0.6);
+}
+
 TEST(Registration, IdentityIsAFixedPoint) {
   const Cloud scene = test::make_street_scene();
   VoxelMap map(1.0, 20);

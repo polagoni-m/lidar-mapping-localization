@@ -40,6 +40,15 @@ TEST(VoxelMap, KnnFindsNeighboursAcrossVoxelBorders) {
   EXPECT_TRUE(std::isinf(m.nearest_distance(Vec3(100.0, 0.0, 0.0))));
 }
 
+TEST(VoxelMap, KnnReachIsTheNeighbouringVoxelBlock) {
+  // Documents the search limit: a gate wider than the 3x3x3 block does not find farther points.
+  VoxelMap m(1.0, 10);
+  m.add({Vec3(3.5, 0.2, 0.2)});
+  std::vector<Vec3> nn;
+  EXPECT_EQ(m.knn(Vec3(0.0, 0.2, 0.2), 1, 8.0, &nn), 0);
+  EXPECT_EQ(m.knn(Vec3(2.5, 0.2, 0.2), 1, 8.0, &nn), 1);
+}
+
 TEST(VoxelMap, RemoveFar) {
   VoxelMap m(1.0, 10);
   m.add({Vec3(0.5, 0.5, 0.5), Vec3(50.5, 0.5, 0.5)});

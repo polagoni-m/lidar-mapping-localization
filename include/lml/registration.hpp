@@ -57,8 +57,11 @@ RegistrationResult register_scan_to_map(const Cloud& source, const std::vector<M
                                         const VoxelMap& target, const SE3& init,
                                         const RegistrationParams& params);
 
-/// Global-ish alignment from a rough guess (metres off): two coarse passes with wide
-/// correspondence gates (8 m, then 3 m) and a final pass with `params`.
+/// Alignment from a rough guess (metres off): two coarse passes, then a final pass with `params`.
+/// The coarse passes set gates of 8 m and 3 m with Huber deltas of 2 m and 1 m, but VoxelMap::knn
+/// only searches the 3x3x3 voxel block around a point, so with 1 m voxels a correspondence is at
+/// most ~1-2 m away in every pass. Large offsets are closed over iterations, not in one step;
+/// in practice the coarse passes differ from the final one mainly by their wider Huber deltas.
 RegistrationResult register_coarse_to_fine(const Cloud& source,
                                            const std::vector<Mat3>* source_covs,
                                            const VoxelMap& target, const SE3& init,

@@ -47,7 +47,9 @@ class VoxelMap {
   /// Drops voxels whose first point is further than radius from center.
   void remove_far(const Vec3& center, double radius);
 
-  /// k nearest neighbours of q within max_dist (searches the 27 neighbouring voxels).
+  /// k nearest neighbours of q within max_dist, searching only the 27 neighbouring voxels.
+  /// Points within one voxel size are always found; a max_dist larger than that is only partly
+  /// effective (reach is between 1 and ~1.7 voxel sizes depending on where q sits in its voxel).
   /// Returns the number found; out is sorted by distance.
   int knn(const Vec3& q, int k, double max_dist, std::vector<Vec3>* out) const;
 
