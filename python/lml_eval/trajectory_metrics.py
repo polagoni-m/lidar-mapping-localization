@@ -27,6 +27,25 @@ class TrajectoryMetrics:
         return asdict(self)
 
 
+def ground_truth_check(xyz, max_step_m: float = 8.0, max_z_range_m: float = 30.0) -> dict:
+    """Flags OXTS ground truth that cannot be right for a car on KITTI's streets.
+
+    xyz: (N, 3) positions. A jump of more than max_step_m between consecutive scans (0.2 s apart)
+    or an altitude range above max_z_range_m marks the reference as unusable.
+    """
+    import numpy as np
+
+    p = np.asarray(xyz, dtype=float)
+    steps = np.linalg.norm(np.diff(p, axis=0), axis=1) if len(p) > 1 else np.zeros(1)
+    z_range = float(p[:, 2].max() - p[:, 2].min()) if len(p) else 0.0
+    max_step = float(steps.max())
+    return {
+        "max_step_m": max_step,
+        "z_range_m": z_range,
+        "valid": bool(max_step <= max_step_m and z_range <= max_z_range_m),
+    }
+
+
 def load(path: str) -> PoseTrajectory3D:
     return file_interface.read_tum_trajectory_file(path)
 

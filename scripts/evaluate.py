@@ -51,7 +51,10 @@ def write(path: str, text: str) -> None:
 def eval_run(work: str, results: str, name: str) -> dict:
     run = os.path.join(work, "runs", name)
     gt = trajectory_metrics.load(os.path.join(run, "ground_truth.tum"))
-    out = {"summary": load_json(os.path.join(run, "summary.json"))}
+    out = {
+        "summary": load_json(os.path.join(run, "summary.json")),
+        "ground_truth_check": trajectory_metrics.ground_truth_check(gt.positions_xyz),
+    }
     for kind in ("odometry", "loop_closed"):
         p = os.path.join(run, f"{kind}.tum")
         if os.path.exists(p):
@@ -108,13 +111,25 @@ def odometry_table(work: str, results: str) -> None:
             r = eval_run(work, results, f"0926_{d}_{m}")
             t = r["odometry"]
             s = r["summary"]
-            totals[m].append((t["path_length_m"], t["ate_rmse_m"], s["loops_accepted"], s["odometry_ms_mean"]))
+            gt_ok = r["ground_truth_check"]["valid"]
+            scored = gt_ok and t["path_length_m"] > 50.0
+            totals[m].append(
+                (
+                    t["path_length_m"],
+                    t["ate_rmse_m"],
+                    s["loops_accepted"],
+                    s["odometry_ms_mean"],
+                    scored,
+                    t["drift_percent"] if scored else np.nan,
+                )
+            )
             rows.append(
                 [
                     f"2011_09_26_drive_{d}",
                     m,
                     s["frames"],
                     t["path_length_m"],
+                    "ok" if gt_ok else "INVALID",
                     t["ate_rmse_m"],
                     t["drift_percent"],
                     t["rpe_rot_mean_deg"],
@@ -126,7 +141,8 @@ def odometry_table(work: str, results: str) -> None:
         "drive",
         "method",
         "scans",
-        "path [m]",
+        "GT path [m]",
+        "OXTS check",
         "ATE RMSE [m]",
         "drift /50 m [%]",
         "RPE rot /50 m [deg]",
@@ -137,14 +153,42 @@ def odometry_table(work: str, results: str) -> None:
     agg = {}
     for m, v in totals.items():
         a = np.array(v, dtype=float)
+        use = a[:, 4] > 0
         agg[m] = {
             "drives": len(v),
-            "total_path_m": float(a[:, 0].sum()),
-            "ate_rmse_mean_m": float(a[:, 1].mean()),
-            "false_loops": int(a[:, 2].sum()),
-            "odometry_ms_mean": float(a[:, 3].mean()),
+            "false_loops_all_drives": int(a[:, 2].sum()),
+            "odometry_ms_mean_all_drives": float(a[:, 3].mean()),
+            "scored_rule": "OXTS check valid and GT path > 50 m",
+            "scored_drives": int(use.sum()),
+            "scored_path_m": float(a[use, 0].sum()),
+            "ate_rmse_mean_m": float(a[use, 1].mean()),
+            "drift_percent_mean": float(np.nanmean(a[use, 5])),
         }
     dump_json(agg, os.path.join(results, "odometry_0926_aggregate.json"))
+    text = markdown_table(
+        [
+            "method",
+            "scored drives",
+            "scored path [m]",
+            "mean ATE RMSE [m]",
+            "mean drift /50 m [%]",
+            "false loops (all 7 drives)",
+            "mean odometry ms/scan (all 7)",
+        ],
+        [
+            [
+                m,
+                g["scored_drives"],
+                g["scored_path_m"],
+                g["ate_rmse_mean_m"],
+                g["drift_percent_mean"],
+                g["false_loops_all_drives"],
+                g["odometry_ms_mean_all_drives"],
+            ]
+            for m, g in agg.items()
+        ],
+    )
+    write(os.path.join(results, "odometry_0926_aggregate.md"), text)
 
 
 def plot_loop(work: str, results: str) -> None:

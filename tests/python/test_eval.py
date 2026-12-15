@@ -97,3 +97,27 @@ def test_trajectory_metrics_with_evo(tmp_path):
     assert m.frames == n
     assert m.endpoint_error_m > 1.0
     assert m.rpe_rot_mean_deg is not None and m.rpe_rot_mean_deg < 1e-3
+
+
+def test_readme_table_markers(tmp_path):
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+    import update_readme_tables
+
+    (tmp_path / "t.md").write_text("| a |\n|---|\n| 1 |\n")
+    text = "intro\n<!-- BEGIN t -->\nold\n<!-- END t -->\noutro\n"
+    out = update_readme_tables.fill(text, str(tmp_path))
+    assert "| 1 |" in out and "old" not in out
+    assert out.startswith("intro") and out.endswith("outro\n")
+
+
+def test_ground_truth_check():
+    trajectory_metrics = pytest.importorskip("lml_eval.trajectory_metrics")
+    good = np.stack([np.arange(100) * 1.8, np.zeros(100), np.zeros(100)], axis=1)
+    assert trajectory_metrics.ground_truth_check(good)["valid"]
+    jump = good.copy()
+    jump[50:, 1] += 14.0
+    assert not trajectory_metrics.ground_truth_check(jump)["valid"]
+    sinking = good.copy()
+    sinking[:, 2] = -np.arange(100) * 1.0
+    chk = trajectory_metrics.ground_truth_check(sinking)
+    assert not chk["valid"] and chk["z_range_m"] > 90
