@@ -1,0 +1,89 @@
+{
+  "threshold_F": 0.6195054999999999,
+  "threshold_rule": "5th percentile of F on unperturbed tuning windows",
+  "tune_drives": [
+    "2011_09_26_drive_0009_sync",
+    "2011_09_26_drive_0014_sync"
+  ],
+  "test_windows": 29,
+  "levels": [
+    {
+      "kind": "none",
+      "magnitude": 0.0,
+      "trials": 29,
+      "flag_rate": 0.034482758620689655,
+      "median_F": 0.956044,
+      "median_injected_rot_deg": 0.0,
+      "median_residual_rot_deg": 0.176777,
+      "residual_rot_below_0p5_deg": 0.7586206896551724,
+      "refine_hit_bound_rate": 0.06896551724137931
+    },
+    {
+      "kind": "rotation",
+      "magnitude": 0.5,
+      "trials": 58,
+      "flag_rate": 0.4482758620689655,
+      "median_F": 0.64011,
+      "median_injected_rot_deg": 0.5,
+      "median_residual_rot_deg": 0.35253,
+      "residual_rot_below_0p5_deg": 0.6379310344827587,
+      "refine_hit_bound_rate": 0.10344827586206896
+    },
+    {
+      "kind": "rotation",
+      "magnitude": 1.0,
+      "trials": 58,
+      "flag_rate": 0.6551724137931034,
+      "median_F": 0.5728025,
+      "median_injected_rot_deg": 1.0,
+      "median_residual_rot_deg": 0.789175,
+      "residual_rot_below_0p5_deg": 0.3103448275862069,
+      "refine_hit_bound_rate": 0.08620689655172414
+    },
+    {
+      "kind": "rotation",
+      "magnitude": 2.0,
+      "trials": 58,
+      "flag_rate": 0.8275862068965517,
+      "median_F": 0.5178575000000001,
+      "median_injected_rot_deg": 2.0,
+      "median_residual_rot_deg": 1.725095,
+      "residual_rot_below_0p5_deg": 0.13793103448275862,
+      "refine_hit_bound_rate": 0.10344827586206896
+    },
+    {
+      "kind": "translation",
+      "magnitude": 0.05,
+      "trials": 58,
+      "flag_rate": 0.06896551724137931,
+      "median_F": 0.8907965,
+      "median_injected_rot_deg": 0.0,
+      "median_residual_rot_deg": 0.33649700000000005,
+      "residual_rot_below_0p5_deg": 0.6206896551724138,
+      "refine_hit_bound_rate": 0.08620689655172414
+    },
+    {
+      "kind": "translation",
+      "magnitude": 0.1,
+      "trials": 58,
+      "flag_rate": 0.15517241379310345,
+      "median_F": 0.8282965,
+      "median_injected_rot_deg": 0.0,
+      "median_residual_rot_deg": 0.433012,
+      "residual_rot_below_0p5_deg": 0.5517241379310345,
+      "refine_hit_bound_rate": 0.08620689655172414
+    },
+    {
+      "kind": "translation",
+      "magnitude": 0.2,
+      "trials": 58,
+      "flag_rate": 0.43103448275862066,
+      "median_F": 0.64011,
+      "median_injected_rot_deg": 0.0,
+      "median_residual_rot_deg": 0.612817,
+      "residual_rot_below_0p5_deg": 0.29310344827586204,
+      "refine_hit_bound_rate": 0.08620689655172414
+    }
+  ],
+  "median_trial_ms": 224.331
+}

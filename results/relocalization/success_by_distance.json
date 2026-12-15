@@ -1,0 +1,32 @@
+{
+  "success_by_distance": [
+    {
+      "bin_m": "0-1",
+      "queries": 106,
+      "success": 106,
+      "success_rate": 1.0,
+      "wrong_accepts": 0
+    },
+    {
+      "bin_m": "1-2",
+      "queries": 153,
+      "success": 152,
+      "success_rate": 0.9934640522875817,
+      "wrong_accepts": 0
+    },
+    {
+      "bin_m": "2-4",
+      "queries": 8,
+      "success": 4,
+      "success_rate": 0.5,
+      "wrong_accepts": 0
+    },
+    {
+      "bin_m": "4-10",
+      "queries": 23,
+      "success": 0,
+      "success_rate": 0.0,
+      "wrong_accepts": 0
+    }
+  ]
+}

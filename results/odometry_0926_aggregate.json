@@ -1,0 +1,22 @@
+{
+  "point_to_plane": {
+    "drives": 7,
+    "false_loops_all_drives": 0,
+    "odometry_ms_mean_all_drives": 54.51464285714287,
+    "scored_rule": "OXTS check valid and GT path > 50 m",
+    "scored_drives": 5,
+    "scored_path_m": 2021.5929027139364,
+    "ate_rmse_mean_m": 0.6295390021724317,
+    "drift_percent_mean": 1.1016027519019937
+  },
+  "gicp": {
+    "drives": 7,
+    "false_loops_all_drives": 0,
+    "odometry_ms_mean_all_drives": 66.80855714285715,
+    "scored_rule": "OXTS check valid and GT path > 50 m",
+    "scored_drives": 5,
+    "scored_path_m": 2021.5929027139364,
+    "ate_rmse_mean_m": 1.0991694284564884,
+    "drift_percent_mean": 1.3000807659197147
+  }
+}

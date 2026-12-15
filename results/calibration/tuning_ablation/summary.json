@@ -1,0 +1,62 @@
+{
+  "coarse_then_sharp": {
+    "none 0": {
+      "trials": 12,
+      "median_residual_rot_deg": 2.8732499999999996
+    },
+    "rotation 0.5": {
+      "trials": 24,
+      "median_residual_rot_deg": 2.796465
+    },
+    "rotation 1": {
+      "trials": 24,
+      "median_residual_rot_deg": 2.75913
+    },
+    "rotation 2": {
+      "trials": 24,
+      "median_residual_rot_deg": 2.55664
+    },
+    "translation 0.05": {
+      "trials": 24,
+      "median_residual_rot_deg": 2.82841
+    },
+    "translation 0.1": {
+      "trials": 24,
+      "median_residual_rot_deg": 2.7656650000000003
+    },
+    "translation 0.2": {
+      "trials": 24,
+      "median_residual_rot_deg": 2.82841
+    }
+  },
+  "sharp_only": {
+    "none 0": {
+      "trials": 12,
+      "median_residual_rot_deg": 0.139754
+    },
+    "rotation 0.5": {
+      "trials": 24,
+      "median_residual_rot_deg": 0.34595699999999996
+    },
+    "rotation 1": {
+      "trials": 24,
+      "median_residual_rot_deg": 0.4172855
+    },
+    "rotation 2": {
+      "trials": 24,
+      "median_residual_rot_deg": 1.2941250000000002
+    },
+    "translation 0.05": {
+      "trials": 24,
+      "median_residual_rot_deg": 0.253847
+    },
+    "translation 0.1": {
+      "trials": 24,
+      "median_residual_rot_deg": 0.39528450000000004
+    },
+    "translation 0.2": {
+      "trials": 24,
+      "median_residual_rot_deg": 0.6123715
+    }
+  }
+}

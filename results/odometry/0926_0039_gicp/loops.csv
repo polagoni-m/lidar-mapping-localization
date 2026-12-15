@@ -1,0 +1,1 @@
+query_kf,match_kf,query_frame,match_frame,source,sc_distance,fitness,rmse,gt_distance_m,rel_err_trans_m,rel_err_rot_deg

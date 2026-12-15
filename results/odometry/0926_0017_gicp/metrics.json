@@ -1,0 +1,55 @@
+{
+  "summary": {
+    "drive": "2011_09_26_drive_0017_sync",
+    "method": "gicp",
+    "scan_to_scan": false,
+    "deskew": true,
+    "loop_closure": true,
+    "frames": 57,
+    "first_frame": 0,
+    "last_frame": 112,
+    "duration_s": 11.6049,
+    "gt_path_length_m": 0.164,
+    "keyframes": 1,
+    "loops_accepted": 0,
+    "loops_consistent_with_gt": 0,
+    "pose_graph_optimizations": 0,
+    "odometry_ms_mean": 25.6434,
+    "odometry_ms_median": 22.1643,
+    "odometry_ms_p95": 43.1747,
+    "loop_detection_ms_total": 0.0001,
+    "pose_graph_ms_total": 0.0,
+    "scan_io_ms_total": 51.2286,
+    "wall_time_s": 1.5324,
+    "omp_threads": 4
+  },
+  "ground_truth_check": {
+    "max_step_m": 0.008134044261089933,
+    "z_range_m": 0.051205448,
+    "valid": true
+  },
+  "odometry": {
+    "frames": 57,
+    "path_length_m": 0.16402772365919827,
+    "ate_rmse_m": 0.024580049432975877,
+    "ate_mean_m": 0.022271144952484036,
+    "ate_max_m": 0.04831250802751837,
+    "rpe_trans_mean_m": null,
+    "rpe_rot_mean_deg": null,
+    "rpe_delta_m": 50.0,
+    "drift_percent": null,
+    "endpoint_error_m": 0.058400313576323706
+  },
+  "loop_closed": {
+    "frames": 57,
+    "path_length_m": 0.16402772365919827,
+    "ate_rmse_m": 0.024580049432975877,
+    "ate_mean_m": 0.022271144952484036,
+    "ate_max_m": 0.04831250802751837,
+    "rpe_trans_mean_m": null,
+    "rpe_rot_mean_deg": null,
+    "rpe_delta_m": 50.0,
+    "drift_percent": null,
+    "endpoint_error_m": 0.058400313576323706
+  }
+}

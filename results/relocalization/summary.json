@@ -1,0 +1,15 @@
+{
+  "map_keyframes": 250,
+  "map_last_frame_position": 498,
+  "method": "point_to_plane",
+  "verify_top": 5,
+  "ring_key_candidates": 20,
+  "success_trans_m": 0.5000,
+  "success_rot_deg": 2.0000,
+  "omp_threads": 4,
+  "sets": {
+    "heldout": {"queries": 249, "accepted": 249, "success": 249, "wrong_accepts": 0, "success_rate": 1.0000, "accept_rate": 1.0000, "median_err_trans_m": 0.1021, "median_err_rot_deg": 0.1009, "median_ms": 455.4623, "p95_ms": 722.0615},
+    "negative": {"queries": 260, "accepted": 0, "success": 0, "wrong_accepts": 0, "success_rate": 0.0000, "accept_rate": 0.0000, "median_err_trans_m": -1.0000, "median_err_rot_deg": -1.0000, "median_ms": 715.7904, "p95_ms": 977.5892},
+    "revisit": {"queries": 41, "accepted": 13, "success": 13, "wrong_accepts": 0, "success_rate": 0.3171, "accept_rate": 0.3171, "median_err_trans_m": 0.1347, "median_err_rot_deg": 0.1503, "median_ms": 374.9639, "p95_ms": 525.7627}
+  }
+}
