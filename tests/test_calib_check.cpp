@@ -156,23 +156,27 @@ TEST(CalibCheck, TrueExtrinsicIsALocalMaximum) {
   EXPECT_LT(fraction_worse_neighbours(rig.frames, rig.cam, T_bad, p), 0.9);
 }
 
-TEST(CalibCheck, RefinementUndoesARotationError) {
+void expect_recovers_yaw(double injected_deg, bool coarse_stage) {
   const SyntheticRig rig = make_rig();
   Vec6 d = Vec6::Zero();
   // The synthetic scene only has vertical pole silhouettes (ring-wise depth jumps), which pin
   // down horizontal image motion: rotation about the camera y axis is observable, pitch is not.
-  d(4) = 1.5 * M_PI / 180.0;
+  d(4) = injected_deg * M_PI / 180.0;
   const SE3 T_bad = SE3::exp(d) * rig.T_true;
   CalibCheckParams p;
+  p.refine_coarse_stage = coarse_stage;
   int evals = 0;
   const SE3 T_ref = refine_extrinsic(rig.frames, rig.cam, T_bad, p, &evals);
   const Vec3 resid_deg = (T_ref * rig.T_true.inverse()).so3().log() * 180.0 / M_PI;
-  // The injected, observable axis is recovered. Pitch (camera x) only moves points along the
-  // vertical silhouettes, so it is nearly unobservable here and is not asserted.
+  // Pitch (camera x) only moves points along the vertical silhouettes, so it is not asserted.
   EXPECT_LT(std::abs(resid_deg.y()), 0.3);
   EXPECT_LT(std::abs(resid_deg.z()), 0.5);
   EXPECT_GT(evals, 10);
 }
+
+TEST(CalibCheck, SharpStageUndoesASmallRotationError) { expect_recovers_yaw(0.5, false); }
+
+TEST(CalibCheck, CoarseStageWidensTheBasin) { expect_recovers_yaw(1.5, true); }
 
 }  // namespace
 }  // namespace lml

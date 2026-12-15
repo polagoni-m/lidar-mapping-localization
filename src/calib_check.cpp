@@ -226,9 +226,11 @@ SE3 refine_extrinsic(const std::vector<CalibFrame>& frames, const CameraCalib& c
                      const SE3& T_init, const CalibCheckParams& params, int* evaluations) {
   int evals = 0;
   const double deg = M_PI / 180.0;
-  const SE3 T1 =
-      coordinate_ascent(frames, cam, T_init, T_init, params, true, params.refine_rot_deg * deg,
-                        params.refine_trans_m, 0.25 * deg, 0.02, &evals);
+  const SE3 T1 = params.refine_coarse_stage
+                     ? coordinate_ascent(frames, cam, T_init, T_init, params, true,
+                                         params.refine_rot_deg * deg, params.refine_trans_m,
+                                         0.25 * deg, 0.02, &evals)
+                     : T_init;
   const SE3 T2 =
       coordinate_ascent(frames, cam, T1, T_init, params, false, 0.25 * deg, 0.02,
                         params.refine_min_rot_deg * deg, params.refine_min_trans_m, &evals);

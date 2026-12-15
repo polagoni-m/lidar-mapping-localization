@@ -75,6 +75,7 @@ int main(int argc, char** argv) {
     std::mt19937 rng(static_cast<unsigned>(a.integer("seed", 2026)));
     CalibCheckParams params;
     params.refine_translation = a.has("refine-translation");
+    params.refine_coarse_stage = a.has("coarse-stage");
 
     struct Level {
       const char* kind;

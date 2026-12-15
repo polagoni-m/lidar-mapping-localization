@@ -65,6 +65,10 @@ struct CalibCheckParams {
   /// refined (the translation stays at its starting value).
   bool refine_translation = false;
   double refine_min_gain = 1e-3;  ///< relative score gain needed to accept a step
+  /// Optional wide-edge-map stage before the sharp one. Off by default: on the tuning drives it
+  /// pulled the estimate towards textured areas (median 2.87 deg away from the KITTI extrinsic,
+  /// vs 0.14 deg with the sharp stage alone).
+  bool refine_coarse_stage = false;
 };
 
 /// Fraction F of the 3^6 - 1 grid neighbours exp(delta) T whose score is below the score of T.
@@ -72,8 +76,8 @@ struct CalibCheckParams {
 double fraction_worse_neighbours(const std::vector<CalibFrame>& frames, const CameraCalib& cam,
                                  const SE3& T_cam_velo, const CalibCheckParams& params);
 
-/// Coordinate ascent over the tangent directions with step halving: first on the wide edge maps
-/// (steps refine_rot_deg down to 0.25 deg), then on the sharp ones (down to the minimum step).
+/// Coordinate ascent over the tangent directions with step halving on the sharp edge maps (from
+/// 0.25 deg down to the minimum step), optionally preceded by a stage on the wide edge maps.
 SE3 refine_extrinsic(const std::vector<CalibFrame>& frames, const CameraCalib& cam,
                      const SE3& T_init, const CalibCheckParams& params, int* evaluations);
 
