@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
-from lml_eval import calib_summary, reloc_summary, trajectory_metrics  # noqa: E402
+from lml_eval import calib_summary, imu_summary, reloc_summary, trajectory_metrics  # noqa: E402
 from lml_eval.tables import markdown_table  # noqa: E402
 
 D26 = ["0009", "0014", "0017", "0023", "0032", "0039", "0093"]
@@ -361,6 +361,145 @@ def calib(work: str, results: str) -> None:
     plt.close(fig)
 
 
+IMU_RUNS = [
+    ("0027_p2pl", "2011_09_30_drive_0027", "p2pl scan-to-map"),
+    ("0027_scan2scan", "2011_09_30_drive_0027", "p2pl scan-to-scan (ablation)"),
+] + [(f"0926_{d}", f"2011_09_26_drive_{d}", "p2pl scan-to-map") for d in ("0009", "0014", "0023", "0032", "0039")]
+IMU_VARIANTS = [
+    ("odometry", "LiDAR odometry"),
+    ("lio_lidar_only", "graph, LiDAR factors only"),
+    ("lio_imu10", "+ IMU factors, 10 Hz sync OXTS"),
+    ("lio_imu100", "+ IMU factors, 100 Hz OXTS"),
+    ("imu_dead_reckoning", "IMU only (100 Hz)"),
+]
+
+
+def imu(work: str, results: str) -> None:
+    root = os.path.join(work, "imu")
+    rows, he_rows, to_rows, summary = [], [], [], {}
+    for name, drive, odo in IMU_RUNS:
+        src = os.path.join(root, name)
+        dst = os.path.join(results, "imu", name)
+        os.makedirs(dst, exist_ok=True)
+        gt = trajectory_metrics.load(os.path.join(src, "ground_truth.tum"))
+        m = {
+            k: trajectory_metrics.evaluate(gt, trajectory_metrics.load(os.path.join(src, f"{k}.tum"))).as_dict()
+            for k, _ in IMU_VARIANTS
+        }
+        lio = load_json(os.path.join(src, "lio.json"))
+        he = load_json(os.path.join(src, "handeye.json"))
+        to = imu_summary.time_offset_summary(imu_summary.read_csv(os.path.join(src, "time_offset.csv")))
+        inj = imu_summary.injection_summary(
+            imu_summary.read_csv(os.path.join(src, "handeye.csv")), "injected_deg", "rot_err_deg"
+        )
+        summary[name] = {"metrics": m, "lio": lio, "handeye": he, "handeye_injection": inj, "time_offset": to}
+        dump_json(summary[name], os.path.join(dst, "metrics.json"))
+        for f in ("handeye.csv", "time_offset.csv", "handeye.json", "lio.json"):
+            shutil.copy(os.path.join(src, f), dst)
+        for k, label in IMU_VARIANTS:
+            r = m[k]
+            rows.append(
+                [
+                    drive,
+                    odo,
+                    label,
+                    r["ate_rmse_m"],
+                    r["rpe_trans_mean_m"],
+                    r["rpe_rot_mean_deg"],
+                    r["endpoint_error_m"],
+                ]
+            )
+        if name != "0027_scan2scan":
+            sv = he["rot_singular_values"]
+            ax = he["rot_err_axes_deg"]
+            weak = he["trans_weak_direction"]
+            he_rows.append(
+                [
+                    drive,
+                    he["pairs"],
+                    he["rot_err_vs_kitti_deg"],
+                    ax[0],
+                    ax[1],
+                    ax[2],
+                    sv[1] / sv[0],
+                    inj[1.0]["max_abs"],
+                    inj[5.0]["max_abs"],
+                    abs(weak[2]),
+                ]
+            )
+            to_rows.append(
+                [
+                    drive,
+                    lio["scans"],
+                    to["100hz"]["estimated_ms"],
+                    to["10hz"]["estimated_ms"],
+                    to["100hz"]["cost_reduction"],
+                    to["100hz"]["max_abs_recovery_error_ms"],
+                    to["10hz"]["max_abs_recovery_error_ms"],
+                ]
+            )
+    dump_json(summary, os.path.join(results, "imu", "summary.json"))
+    header = [
+        "drive",
+        "LiDAR odometry",
+        "variant",
+        "ATE RMSE [m]",
+        "RPE 50 m [m]",
+        "RPE 50 m [deg]",
+        "end-point error [m]",
+    ]
+    write(os.path.join(results, "imu_lio.md"), markdown_table(header, rows, digits=3))
+    header = [
+        "drive",
+        "pairs",
+        "rot. error vs calib_imu_to_velo [deg]",
+        "roll err [deg]",
+        "pitch err [deg]",
+        "yaw err [deg]",
+        "sv2/sv1 (rotation excitation)",
+        "injected 1 deg: max error [deg]",
+        "injected 5 deg: max error [deg]",
+        "translation weak axis |z|",
+    ]
+    write(os.path.join(results, "imu_handeye.md"), markdown_table(header, he_rows, digits=3))
+    header = [
+        "drive",
+        "scans",
+        "offset, 100 Hz OXTS [ms]",
+        "offset, 10 Hz OXTS [ms]",
+        "cost reduction vs 0 ms (100 Hz)",
+        "injected +-21..99 ms: max error, 100 Hz [ms]",
+        "injected: max error, 10 Hz [ms]",
+    ]
+    write(os.path.join(results, "imu_time_offset.md"), markdown_table(header, to_rows, digits=2))
+
+    os.makedirs(os.path.join(results, "plots"), exist_ok=True)
+    load = lambda n, f: np.loadtxt(os.path.join(root, n, f))  # noqa: E731
+    fig, axes = plt.subplots(1, 2, figsize=(13, 6))
+    for ax, name, title in (
+        (axes[0], "0027_p2pl", "scan-to-map odometry"),
+        (axes[1], "0027_scan2scan", "scan-to-scan odometry (ablation)"),
+    ):
+        g = load(name, "ground_truth.tum")
+        ax.plot(g[:, 1], g[:, 2], "k-", lw=2, label="OXTS ground truth (LiDAR frame)")
+        for f, label, style in (
+            ("odometry.tum", "LiDAR odometry", "--"),
+            ("lio_imu10.tum", "+ IMU 10 Hz", ":"),
+            ("lio_imu100.tum", "+ IMU 100 Hz", "-"),
+        ):
+            e = load(name, f)
+            ax.plot(e[:, 1], e[:, 2], style, label=label)
+        ax.set_title(f"2011_09_30_drive_0027: {title}")
+        ax.set_xlabel("x [m]")
+        ax.set_ylabel("y [m]")
+        ax.axis("equal")
+        ax.grid(alpha=0.3)
+        ax.legend(loc="best", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(os.path.join(results, "plots", "lio_0027.png"), dpi=110)
+    plt.close(fig)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True)
@@ -371,6 +510,8 @@ def main() -> int:
     plot_loop(a.work, a.results)
     reloc(a.work, a.results)
     calib(a.work, a.results)
+    if os.path.isdir(os.path.join(a.work, "imu")):
+        imu(a.work, a.results)
     print("results written to", a.results)
     return 0
 

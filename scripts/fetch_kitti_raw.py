@@ -86,9 +86,21 @@ def main() -> int:
     ap.add_argument("--stride", type=int, default=1, help="keep frames with index %% stride == 0")
     ap.add_argument("--stride-pattern", default="*/velodyne_points/data/*", help="members the stride applies to")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument(
+        "--archive",
+        default="sync",
+        choices=["sync", "extract"],
+        help="sync (10 Hz, frame-aligned) or extract (raw rates, e.g. 100 Hz OXTS)",
+    )
+    ap.add_argument(
+        "--concat",
+        default=None,
+        help="write */data/*.txt members as '<index> <line>' rows of this one file "
+        "instead of one small file each (saves disk blocks)",
+    )
     args = ap.parse_args()
 
-    url = f"{BASE}/{args.drive}/{args.drive}_sync.zip"
+    url = f"{BASE}/{args.drive}/{args.drive}_{args.archive}.zip"
     raw = HttpRangeFile(url)
     print(f"{url}: {raw.size / 1e9:.2f} GB on server", flush=True)
     zf = zipfile.ZipFile(io.BufferedReader(raw, buffer_size=4 << 20))
@@ -105,7 +117,16 @@ def main() -> int:
     print(f"selected {len(members)} members, {total / 1e6:.1f} MB uncompressed", flush=True)
     if args.dry_run:
         return 0
+    concat = None
+    if args.concat:
+        os.makedirs(os.path.dirname(os.path.abspath(args.concat)), exist_ok=True)
+        concat = open(args.concat + ".part", "w")
     for k, info in enumerate(members):
+        idx = frame_index(info.filename)
+        if concat is not None and idx is not None and "/data/" in info.filename:
+            with zf.open(info) as src:
+                concat.write(f"{idx} {src.read().decode().strip()}\n")
+            continue
         dst = os.path.join(args.out, info.filename)
         if os.path.exists(dst) and os.path.getsize(dst) == info.file_size:
             continue
@@ -115,6 +136,9 @@ def main() -> int:
         os.replace(dst + ".part", dst)
         if k % 100 == 0:
             print(f"  {k}/{len(members)} fetched={raw.bytes_fetched / 1e6:.0f} MB", flush=True)
+    if concat is not None:
+        concat.close()
+        os.replace(args.concat + ".part", args.concat)
     print(f"done, fetched {raw.bytes_fetched / 1e6:.1f} MB over HTTP", flush=True)
     return 0
 

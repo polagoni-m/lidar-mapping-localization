@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -148,36 +149,45 @@ CameraCalib read_camera_calib(const std::string& path, int camera) {
   return c;
 }
 
-std::vector<double> read_timestamps(const std::string& path) {
+std::vector<double> read_timestamps_abs(const std::string& path) {
   std::ifstream in(path);
   if (!in) {
     throw std::runtime_error("cannot open " + path);
   }
   std::vector<double> out;
   std::string line;
-  double first = 0.0;
   while (std::getline(in, line)) {
-    if (line.size() < 19) {
-      continue;
-    }
-    // "2011-09-26 13:02:25.964389445": the drives are shorter than a day, but a run can cross
-    // midnight, so the day of month is included.
+    // "2011-09-26 13:02:25.964389445": the day of month is kept so a run may cross midnight.
     int year = 0;
     int month = 0;
     int day = 0;
     int hh = 0;
     int mm = 0;
     double sec = 0.0;
-    if (std::sscanf(line.c_str(), "%d-%d-%d %d:%d:%lf", &year, &month, &day, &hh, &mm, &sec) != 6) {
-      throw std::runtime_error("malformed timestamp: " + line);
+    if (line.size() < 19 ||
+        std::sscanf(line.c_str(), "%d-%d-%d %d:%d:%lf", &year, &month, &day, &hh, &mm, &sec) != 6) {
+      out.push_back(std::numeric_limits<double>::quiet_NaN());
+      continue;
     }
-    const double t = day * 86400.0 + hh * 3600.0 + mm * 60.0 + sec;
-    if (out.empty()) {
-      first = t;
-    }
-    out.push_back(t - first);
+    out.push_back(day * 86400.0 + hh * 3600.0 + mm * 60.0 + sec);
   }
   return out;
+}
+
+std::vector<double> read_timestamps(const std::string& path) {
+  std::vector<double> out = read_timestamps_abs(path);
+  double first = std::numeric_limits<double>::quiet_NaN();
+  std::vector<double> rel;
+  for (double t : out) {
+    if (!std::isfinite(t)) {
+      continue;
+    }
+    if (!std::isfinite(first)) {
+      first = t;
+    }
+    rel.push_back(t - first);
+  }
+  return rel;
 }
 
 std::vector<int> list_frames(const std::string& velodyne_data_dir) {

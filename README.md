@@ -1,6 +1,6 @@
 # lidar-mapping-localization
 
-A C++17 3D LiDAR odometry and mapping stack evaluated on KITTI raw data. It has four parts:
+A C++17 3D LiDAR odometry and mapping stack evaluated on KITTI raw data. It has five parts:
 
 - **LOAM-style scan-to-map registration.** Point-to-plane ICP or GICP runs Gauss-Newton on SE(3)
   with Sophus. Its analytic Jacobians are unit-tested against numeric ones.
@@ -9,6 +9,9 @@ A C++17 3D LiDAR odometry and mapping stack evaluated on KITTI raw data. It has 
 - **Global relocalization in a prebuilt map.** It starts from no initial pose.
 - **LiDAR–camera extrinsic mis-alignment detector.** It aligns LiDAR depth discontinuities with
   image edges.
+- **LiDAR–IMU.** On-manifold IMU preintegration (Forster et al.) with bias Jacobians, GTSAM
+  `CombinedImuFactor` LiDAR-inertial smoothing, hand-eye LiDAR–IMU extrinsic calibration and
+  LiDAR–IMU time-offset estimation, all from the OXTS GPS/IMU packets.
 
 All results come from offline processing of public KITTI raw drives on a laptop (WSL2, Ubuntu
 24.04, 4 OpenMP threads). Every number below comes from a file in [`results/`](results), which
@@ -57,7 +60,10 @@ saved keyframe map ─► relocalizer: Scan Context top-k ─► ICP vs submap �
 | Loop detection + verification, SLAM pipeline, map files | `loop_closure.*`, `slam.*`, `map_io.*` |
 | Relocalization | `relocalization.*` |
 | LiDAR–camera mis-alignment detector | `calib_check.*` |
-| Apps | `apps/lml_slam.cpp`, `apps/lml_reloc.cpp`, `apps/lml_calib_check.cpp` |
+| IMU preintegration (own implementation), OXTS IMU reader | `imu.*` |
+| Hand-eye LiDAR–IMU extrinsic, time-offset search | `imu_calib.*` |
+| LiDAR-inertial smoothing (GTSAM `CombinedImuFactor`) | `lio.*` |
+| Apps | `apps/lml_slam.cpp`, `apps/lml_reloc.cpp`, `apps/lml_calib_check.cpp`, `apps/lml_imu.cpp` |
 | Evaluation (evo ATE/RPE, tables, plots) | `python/lml_eval/`, `scripts/evaluate.py` |
 
 ## The math
@@ -147,6 +153,60 @@ Non-keyframe poses follow their keyframe: T_frame = T_kf^opt · (T_kf^odom)⁻¹
 - **Estimation.** Coordinate ascent over rotation, with steps from 0.25° down to 0.05°, inside a
   3° trust region.
 
+### IMU preintegration (Forster, Carlone, Dellaert, Scaramuzza, T-RO 2017)
+
+Between scans i and j the IMU samples (specific force ã, rate ω̃, both in the IMU body frame) are
+integrated into increments that do not depend on the state at i:
+
+    ΔR ← ΔR · Exp((ω̃ − b_g) δt)
+    Δv ← Δv + ΔR (ã − b_a) δt
+    Δp ← Δp + Δv δt + ½ ΔR (ã − b_a) δt²
+
+and they predict R_j = R_i ΔR, v_j = v_i + g Δt + R_i Δv, p_j = p_i + v_i Δt + ½ g Δt² + R_i Δp.
+The 9×9 covariance of (δφ, δv, δp) is propagated with A Σ Aᵀ + B Σ_η Bᵀ, using the right Jacobian
+J_r of SO(3). The Jacobians ∂ΔR/∂b_g, ∂Δv/∂b_{g,a}, ∂Δp/∂b_{g,a} are accumulated too, so that a
+bias update is applied to first order, ΔR(b + δb) ≈ ΔR · Exp(∂ΔR/∂b_g δb_g), without
+re-integration. `tests/test_imu.cpp` checks:
+
+- the prediction against a known continuous trajectory;
+- the bias Jacobians against finite differences, and the first-order correction against
+  re-integration;
+- ΔR, Δv, Δp and the rotation covariance block against GTSAM's `PreintegratedImuMeasurements`.
+
+In `lio.cpp` GTSAM's `CombinedImuFactor` (with bias random walk) links (pose, velocity, bias)
+nodes at every scan, and the LiDAR odometry enters as `BetweenFactor<Pose3>` with σ = 0.005 rad
+and 0.05 m. The navigation frame is z-up, its attitude starting from the first OXTS roll and
+pitch; gravity is (0, 0, −9.81).
+
+### LiDAR–IMU hand-eye and time offset
+
+With X = T_velo_imu, a LiDAR motion A (from odometry) and the IMU motion B over the same
+interval satisfy A X = X B:
+
+- **Rotation:** log(R_A) = R_X log(R_B). This is solved in closed form with Kabsch on the stacked
+  rotation vectors. The singular values of Σ log(R_A) log(R_B)ᵀ show how well each axis is
+  excited.
+- **Translation:** (R_A − I) t_X = R_X t_B − t_A, stacked and solved by SVD. Directions with a
+  singular value below 5 % of the largest are left at zero, and the solver reports that weak
+  direction.
+
+For a car that mostly yaws, two things follow:
+
+- the rotation *about* the vertical axis and the translation *along* it are close to
+  unobservable;
+- only the axis itself, i.e. roll and pitch of the extrinsic, is well determined.
+
+The results show exactly this.
+
+- **B rotations** come from integrating the 100 Hz gyro.
+- **B translations** come from the OXTS INS pose increments. The IMU alone gives no translation
+  without a velocity estimate, and the INS solution is the same device's fused output.
+
+**Time offset.** The rotation angle of an interval does not depend on the frame. So the offset τ
+is the shift that best matches |log(R_A)| of each LiDAR interval [t_{k−1}, t_k] to the gyro
+rotation angle over [t_{k−1} + τ, t_k + τ]. It uses a 2 ms grid search over ±300 ms plus a
+parabolic refinement, and needs no extrinsic.
+
 ## Data
 
 All data is KITTI raw (Geiger et al., IJRR 2013, CC BY-NC-SA 3.0). None of it is in this repo;
@@ -157,12 +217,25 @@ the test fixtures are synthetic.
 | Loop closure, relocalization | `2011_09_30_drive_0027` (KITTI odometry sequence 07, a real loop: the car returns to its start after about 100 s) | 1.07 GB: every 2nd Velodyne scan (553 of 1106) + OXTS + calibration |
 | Odometry, false-loop check, calibration detector | `2011_09_26` drives 0009, 0014, 0017, 0023, 0032, 0039, 0093 | already present locally, with every 2nd scan + `image_02`. Only the OXTS packets (≈0.2 MB per drive) were added |
 
+| IMU at 100 Hz | the same six drives (0027, 0009, 0014, 0023, 0032, 0039) | only the OXTS members of the `*_extract` archives (≈35 MB transferred, 15 MB on disk, written as one text file per drive) |
+
 `scripts/fetch_kitti_raw.py` reads the zip central directory through HTTP range requests. It
 extracts only the members it needs (OXTS, and even-numbered scans), so no zip is ever stored. For
 drive 0027 the server archive is 4.4 GB, and about 1.6 GB was transferred.
 
 All drives are processed at 5 Hz (every 2nd scan). The sweep period used for deskewing is still
 0.1 s.
+
+**IMU rates.** The OXTS unit (OXTS RT3003 GPS/IMU) in the `*_sync` archives is re-sampled to the
+10 Hz Velodyne frames. That is too slow for IMU preintegration: the zero-order hold of a 10 Hz
+signal alone costs metres over a few seconds (see the `LowRateSamplingIsWhatLimitsAccuracy`
+test). The 100 Hz packets exist only in the `*_extract` archives (~4 GB+ each), so the fetcher
+pulls just their `oxts/` members by HTTP range requests. Both rates are compared below.
+
+**IMU vs ground truth.** The IMU samples and the ground-truth poses come from the **same OXTS
+unit**: the reference is that unit's GPS-aided INS solution. IMU-aided results are therefore not
+independent of the reference. They are shown to compare variants, not as an independent accuracy
+claim.
 
 **Ground truth.** The OXTS GPS/IMU poses are converted as in the KITTI devkit (Mercator
 projection, roll/pitch/yaw). They are then moved into the **LiDAR frame** with
@@ -335,6 +408,127 @@ Threshold F < 0.620 (5th percentile of F on unperturbed tuning windows); 29 test
 
 ![calibration](results/plots/calibration_detection.png)
 
+### LiDAR-inertial smoothing (IMU factors) vs LiDAR odometry
+
+The same odometry trajectories as above are used (drives with valid OXTS and 100 Hz packets),
+evaluated with evo. "Graph, LiDAR factors only" is the same factor graph without IMU factors. It
+reproduces the odometry exactly, so any difference comes from the IMU factors. "IMU only" is dead
+reckoning with my preintegrator, starting from the LiDAR velocity.
+
+<!-- BEGIN imu_lio -->
+| drive | LiDAR odometry | variant | ATE RMSE [m] | RPE 50 m [m] | RPE 50 m [deg] | end-point error [m] |
+|---|---|---|---|---|---|---|
+| 2011_09_30_drive_0027 | p2pl scan-to-map | LiDAR odometry | 0.333 | 0.362 | 0.381 | 0.336 |
+| 2011_09_30_drive_0027 | p2pl scan-to-map | graph, LiDAR factors only | 0.333 | 0.362 | 0.381 | 0.336 |
+| 2011_09_30_drive_0027 | p2pl scan-to-map | + IMU factors, 10 Hz sync OXTS | 0.691 | 0.711 | 0.980 | 1.286 |
+| 2011_09_30_drive_0027 | p2pl scan-to-map | + IMU factors, 100 Hz OXTS | 0.445 | 0.331 | 0.177 | 1.211 |
+| 2011_09_30_drive_0027 | p2pl scan-to-map | IMU only (100 Hz) | 34.918 | 8.621 | 0.128 | 125.257 |
+| 2011_09_30_drive_0027 | p2pl scan-to-scan (ablation) | LiDAR odometry | 4.314 | 0.713 | 1.083 | 12.949 |
+| 2011_09_30_drive_0027 | p2pl scan-to-scan (ablation) | graph, LiDAR factors only | 4.314 | 0.713 | 1.083 | 12.949 |
+| 2011_09_30_drive_0027 | p2pl scan-to-scan (ablation) | + IMU factors, 10 Hz sync OXTS | 1.931 | 0.962 | 1.079 | 6.840 |
+| 2011_09_30_drive_0027 | p2pl scan-to-scan (ablation) | + IMU factors, 100 Hz OXTS | 2.054 | 0.721 | 0.370 | 7.311 |
+| 2011_09_30_drive_0027 | p2pl scan-to-scan (ablation) | IMU only (100 Hz) | 34.663 | 8.568 | 0.126 | 124.458 |
+| 2011_09_26_drive_0009 | p2pl scan-to-map | LiDAR odometry | 0.611 | 0.626 | 0.328 | 4.294 |
+| 2011_09_26_drive_0009 | p2pl scan-to-map | graph, LiDAR factors only | 0.611 | 0.626 | 0.328 | 4.294 |
+| 2011_09_26_drive_0009 | p2pl scan-to-map | + IMU factors, 10 Hz sync OXTS | 0.479 | 0.809 | 0.620 | 4.111 |
+| 2011_09_26_drive_0009 | p2pl scan-to-map | + IMU factors, 100 Hz OXTS | 0.525 | 0.651 | 0.215 | 4.053 |
+| 2011_09_26_drive_0009 | p2pl scan-to-map | IMU only (100 Hz) | 6.194 | 3.361 | 0.296 | 20.732 |
+| 2011_09_26_drive_0014 | p2pl scan-to-map | LiDAR odometry | 0.512 | 0.231 | 0.253 | 6.415 |
+| 2011_09_26_drive_0014 | p2pl scan-to-map | graph, LiDAR factors only | 0.512 | 0.231 | 0.253 | 6.415 |
+| 2011_09_26_drive_0014 | p2pl scan-to-map | + IMU factors, 10 Hz sync OXTS | 0.293 | 0.417 | 0.513 | 1.101 |
+| 2011_09_26_drive_0014 | p2pl scan-to-map | + IMU factors, 100 Hz OXTS | 0.212 | 0.228 | 0.111 | 0.474 |
+| 2011_09_26_drive_0014 | p2pl scan-to-map | IMU only (100 Hz) | 1.606 | 1.152 | 0.120 | 9.013 |
+| 2011_09_26_drive_0023 | p2pl scan-to-map | LiDAR odometry | 0.757 | 0.812 | 0.333 | 5.820 |
+| 2011_09_26_drive_0023 | p2pl scan-to-map | graph, LiDAR factors only | 0.757 | 0.812 | 0.333 | 5.820 |
+| 2011_09_26_drive_0023 | p2pl scan-to-map | + IMU factors, 10 Hz sync OXTS | 0.438 | 0.831 | 0.405 | 6.359 |
+| 2011_09_26_drive_0023 | p2pl scan-to-map | + IMU factors, 100 Hz OXTS | 0.548 | 0.825 | 0.202 | 3.719 |
+| 2011_09_26_drive_0023 | p2pl scan-to-map | IMU only (100 Hz) | 2.723 | 1.761 | 0.208 | 9.829 |
+| 2011_09_26_drive_0032 | p2pl scan-to-map | LiDAR odometry | 0.862 | 0.652 | 0.254 | 18.415 |
+| 2011_09_26_drive_0032 | p2pl scan-to-map | graph, LiDAR factors only | 0.862 | 0.652 | 0.254 | 18.415 |
+| 2011_09_26_drive_0032 | p2pl scan-to-map | + IMU factors, 10 Hz sync OXTS | 1.179 | 0.757 | 0.679 | 49.001 |
+| 2011_09_26_drive_0032 | p2pl scan-to-map | + IMU factors, 100 Hz OXTS | 1.127 | 0.752 | 0.533 | 48.588 |
+| 2011_09_26_drive_0032 | p2pl scan-to-map | IMU only (100 Hz) | 126.210 | 166.123 | 0.089 | 438.838 |
+| 2011_09_26_drive_0039 | p2pl scan-to-map | LiDAR odometry | 0.405 | 0.434 | 0.411 | 6.092 |
+| 2011_09_26_drive_0039 | p2pl scan-to-map | graph, LiDAR factors only | 0.405 | 0.434 | 0.411 | 6.092 |
+| 2011_09_26_drive_0039 | p2pl scan-to-map | + IMU factors, 10 Hz sync OXTS | 0.377 | 0.608 | 0.778 | 7.597 |
+| 2011_09_26_drive_0039 | p2pl scan-to-map | + IMU factors, 100 Hz OXTS | 0.238 | 0.435 | 0.194 | 4.519 |
+| 2011_09_26_drive_0039 | p2pl scan-to-map | IMU only (100 Hz) | 3.783 | 3.169 | 0.148 | 19.840 |
+<!-- END imu_lio -->
+
+![lio](results/plots/lio_0027.png)
+
+- **Rotation drift.** With 100 Hz IMU factors, the 50 m rotational RPE drops on every drive
+  except 0032. On 0027 it goes from 0.381° to 0.177°.
+- **Translation and ATE.** The effect is mixed:
+  - ATE improves on 0009, 0014, 0023 and 0039;
+  - it gets worse on 0027 (0.33 → 0.45 m) and 0032.
+- **Weak odometry.** In the scan-to-scan ablation the IMU factors halve the ATE (4.31 → 2.05 m).
+- **10 Hz vs 100 Hz.** The 10 Hz sync OXTS gives consistently worse rotation RPE than 100 Hz.
+- **Drive 0032.** IMU-only dead reckoning reaches 126 m ATE there, against 1.6–6.2 m on the other
+  2011_09_26 drives. Its accelerometer data fits the INS trajectory much worse, and the IMU
+  factors make that drive worse.
+- **Tuning.** The noise parameters were not tuned per drive.
+
+### LiDAR–IMU extrinsic (hand-eye) vs `calib_imu_to_velo`
+
+Motion pairs are windows of 10 processed scans (about 2 s at 5 Hz), one starting at every scan,
+kept if the LiDAR rotation over the window exceeds 2°. The roll, pitch and yaw errors are the components of
+log(R_KITTIᵀ R_est) in the IMU frame. Injected perturbations: the IMU data is rotated by a known
+random rotation of 1°, 2° or 5° (10 trials each), and the error is measured against the
+perturbed truth.
+
+<!-- BEGIN imu_handeye -->
+| drive | pairs | rot. error vs calib_imu_to_velo [deg] | roll err [deg] | pitch err [deg] | yaw err [deg] | sv2/sv1 (rotation excitation) | injected 1 deg: max error [deg] | injected 5 deg: max error [deg] | translation weak axis |z| |
+|---|---|---|---|---|---|---|---|---|---|
+| 2011_09_30_drive_0027 | 315 | 0.388 | -0.006 | 0.045 | -0.386 | 0.001 | 0.389 | 0.389 | 1.000 |
+| 2011_09_26_drive_0009 | 92 | 0.555 | -0.027 | -0.027 | -0.554 | 0.001 | 0.555 | 0.555 | 1.000 |
+| 2011_09_26_drive_0014 | 30 | 2.248 | 0.088 | 0.048 | 2.246 | 0.001 | 2.248 | 2.248 | 1.000 |
+| 2011_09_26_drive_0023 | 78 | 0.883 | -0.366 | -0.126 | -0.793 | 0.022 | 0.882 | 0.882 | 1.000 |
+| 2011_09_26_drive_0032 | 44 | 2.588 | -2.553 | 0.424 | -0.052 | 0.082 | 2.588 | 2.588 | 0.974 |
+| 2011_09_26_drive_0039 | 74 | 1.872 | 0.019 | -0.254 | -1.855 | 0.017 | 1.872 | 1.872 | 1.000 |
+<!-- END imu_handeye -->
+
+- **Well-observed axes.** On 0027 (315 windows) the extrinsic's roll and pitch agree with KITTI's
+  calibration within 0.05°.
+- **Yaw.** The error sits almost entirely in yaw (−0.39°). That is the rotation about the
+  vertical axis, which yaw-dominated driving barely excites: the second singular value is about
+  0.001 of the first.
+- **Short drives.** The 2011_09_26 drives (30–92 windows, mostly straight) give 0.56–2.59° errors.
+  On 0032 the error is mainly in roll (−2.55°).
+- **Injected perturbations.** They are recovered with exactly the unperturbed error, because the
+  closed-form solver is equivariant: conjugating B by a rotation D rotates the solution by D. The
+  injection tests the implementation, not the data.
+- **Translation.** In every drive the weakest translation direction is the vertical (|z| ≥ 0.97).
+  Lever-arm z is not observable from planar driving, so it is left at zero, not estimated. Full
+  numbers are in `results/imu/*/handeye.csv` and `handeye.json`.
+
+### LiDAR–IMU time offset
+
+τ is the shift with IMU time = LiDAR (Velodyne `timestamps.txt`) time + τ. Injected offsets of
+−97, −53, −21, +23, +47 and +99 ms are applied to the LiDAR stamps, and the recovery error is
+measured against the unperturbed estimate.
+
+<!-- BEGIN imu_time_offset -->
+| drive | scans | offset, 100 Hz OXTS [ms] | offset, 10 Hz OXTS [ms] | cost reduction vs 0 ms (100 Hz) | injected +-21..99 ms: max error, 100 Hz [ms] | injected: max error, 10 Hz [ms] |
+|---|---|---|---|---|---|---|
+| 2011_09_30_drive_0027 | 553 | 68.94 | 116.00 | 0.64 | 0.00 | 0.00 |
+| 2011_09_26_drive_0009 | 222 | 66.15 | 110.61 | 0.72 | 0.94 | 0.01 |
+| 2011_09_26_drive_0014 | 157 | 63.27 | 110.12 | 0.90 | 0.02 | 0.06 |
+| 2011_09_26_drive_0023 | 237 | 72.18 | 114.26 | 0.87 | 0.03 | 0.13 |
+| 2011_09_26_drive_0032 | 195 | 73.03 | 116.70 | 0.83 | 0.06 | 0.24 |
+| 2011_09_26_drive_0039 | 198 | 64.00 | 118.34 | 0.30 | 0.03 | 0.08 |
+<!-- END imu_time_offset -->
+
+- **100 Hz.** The six drives agree on 63–73 ms. Injected offsets are recovered within 1 ms.
+- **10 Hz.** The sync OXTS gives 110–118 ms, 42–54 ms more. That matches the half-period lag
+  of a zero-order hold (50 ms at 10 Hz minus 5 ms at 100 Hz): the hold treats each rate sample as
+  constant over the *following* interval. This is a property of the estimator's signal model, not
+  a second clock offset.
+- **What the 65–70 ms means.** It is the offset between the Velodyne timestamps and the OXTS
+  clock *as seen by this odometry's pose convention*: a scan pose is taken at the deskew
+  reference time. It is not a measured trigger offset.
+- **LIO input.** The LIO runs use the per-drive 100 Hz estimate.
+
 ## Reproduce
 
 Dependencies on Ubuntu 24.04:
@@ -359,6 +553,12 @@ for d in 0009 0014 0017 0023 0032 0039 0093; do
 done
 python3 scripts/fetch_kitti_raw.py 2011_09_30_drive_0027 --out ~/data/av/kitti_raw_e2 \
   --include '*/oxts/*' '*/velodyne_points/*' --stride 2
+# 100 Hz OXTS: only the oxts/ members of the *_extract archives, one concatenated file per drive
+for dd in 2011_09_30_drive_0027 2011_09_26_drive_0009 2011_09_26_drive_0014 2011_09_26_drive_0023 \
+          2011_09_26_drive_0032 2011_09_26_drive_0039; do
+  python3 scripts/fetch_kitti_raw.py $dd --archive extract --out ~/data/av/kitti_raw_e2/extract \
+    --include '*/oxts/*' --concat ~/data/av/kitti_raw_e2/extract/${dd}_oxts100.txt
+done
 # (the 2011_09_26 scans, images and calibration come from the regular KITTI raw downloads)
 
 scripts/run_experiments.sh          # runs everything, then scripts/evaluate.py writes results/
@@ -372,11 +572,13 @@ build/apps/lml_slam --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu calib_im
   --out out/ --method point_to_plane|gicp [--no-loops] [--scan-to-scan] [--no-deskew] [--save-map map.bin]
 build/apps/lml_reloc --map map.bin --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu ... --out reloc/
 build/apps/lml_calib_check --drives D1,D2 --calib-dir CALIB_DIR --out trials.csv
+build/apps/lml_imu --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu calib_imu_to_velo.txt \
+  --odometry out/odometry.tum --imu100 DRIVE_oxts100.txt --imu100-timestamps EXTRACT/oxts/timestamps.txt --out imu/
 ```
 
 ## Tests and CI
 
-- **gtest** (`ctest`): 53 tests on synthetic fixtures only. They cover:
+- **gtest** (`ctest`): 65 tests on synthetic fixtures only. They cover:
   - SE(3) identities and analytic vs numeric Jacobians;
   - voxel map and plane fitting;
   - point-to-plane and GICP recovery of a known transform;
@@ -388,8 +590,12 @@ build/apps/lml_calib_check --drives D1,D2 --calib-dir CALIB_DIR --out trials.csv
   - map IO;
   - relocalization accept and reject;
   - the inverse distance transform against brute force, edge extraction, and calibration
-    recovery.
-- **pytest** (`tests/python`): metric helpers, evo ATE/RPE on synthetic trajectories, threshold
+    recovery;
+  - IMU preintegration against a known trajectory and against GTSAM, bias Jacobians against
+    finite differences, and the SO(3) right Jacobian;
+  - hand-eye recovery on synthetic AX = XB, including the yaw-only degeneracy;
+  - time-offset recovery on a synthetic gyro.
+- **pytest** (`tests/python`, 9 tests): metric helpers, IMU calibration summaries, evo ATE/RPE on synthetic trajectories, threshold
   selection, the ground-truth sanity check, and README table sync.
 - **CI:** `scripts/ci_local.sh` runs clang-format, build, ctest, ruff and pytest.
   `.github/workflows/ci.yml` does the same on `ubuntu-24.04`. No dataset is used in CI.
@@ -413,7 +619,17 @@ build/apps/lml_calib_check --drives D1,D2 --calib-dir CALIB_DIR --out trials.csv
   - translation errors of 5–10 cm are mostly undetectable with edge alignment at these ranges;
   - the "true" extrinsic is KITTI's provided calibration, which has its own error;
   - refinement estimates rotation only.
-- **Deskewing.** It uses a constant-velocity model from the previous frame, with no IMU.
+- **Deskewing.** It uses a constant-velocity model from the previous frame. The IMU is used only
+  in the smoothing back end, not for deskewing.
+- **LiDAR–IMU:**
+  - The IMU and the ground truth come from the same OXTS unit, so IMU-aided accuracy is not
+    independently verified.
+  - The LiDAR-inertial graph is a batch smoother over LiDAR odometry poses. It is not a tightly
+    coupled LiDAR-inertial odometry: the IMU does not enter scan registration.
+  - Hand-eye yaw and the vertical lever arm are poorly or not observable from road driving.
+    Translation uses INS increments, not pure IMU data.
+  - The time offset reflects the pose-time convention as well as any clock offset. No independent
+    reference was available.
 - **Fixed parameters.** Voxel sizes, thresholds and sigmas are fixed by hand. The calibration
   threshold is the only parameter chosen on a held-out split.
 

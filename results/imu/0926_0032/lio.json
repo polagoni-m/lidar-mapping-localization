@@ -1,0 +1,10 @@
+{
+  "drive": "2011_09_26_drive_0032_sync",
+  "scans": 195,
+  "imu100_samples": 4094,
+  "imu10_samples": 390,
+  "time_offset_ms": 73.032,
+  "imu100": {"imu_factors": 194, "initial_error": 327379, "final_error": 1244.44, "gyro_bias": [-0.000988, 0.002353, -0.000566], "acc_bias": [-0.960790, -0.178973, 0.004199], "ms": 44.6624},
+  "imu10": {"imu_factors": 194, "initial_error": 385923, "final_error": 1285.9, "gyro_bias": [-0.001046, 0.002422, -0.000648], "acc_bias": [-0.969877, -0.191321, -0.001129], "ms": 30.195},
+  "lidar_only": {"imu_factors": 0, "initial_error": 0.46553, "final_error": 1.54187e-14, "gyro_bias": [0.000000, 0.000000, 0.000000], "acc_bias": [0.000000, 0.000000, 0.000000], "ms": 23.1367}
+}

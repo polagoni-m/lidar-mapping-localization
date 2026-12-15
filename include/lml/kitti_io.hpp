@@ -52,6 +52,8 @@ CameraCalib read_camera_calib(const std::string& path, int camera);
 
 /// Reads a KITTI timestamps.txt file and returns seconds since the first entry.
 std::vector<double> read_timestamps(const std::string& path);
+/// Same, as absolute seconds (day of month * 86400 + time of day); NaN for unparsable lines.
+std::vector<double> read_timestamps_abs(const std::string& path);
 
 /// Lists the frame indices of the .bin files in a velodyne_points/data folder, sorted.
 std::vector<int> list_frames(const std::string& velodyne_data_dir);

@@ -1,9 +1,11 @@
 #include "lml/trajectory.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -90,11 +92,13 @@ Drive load_drive(const std::string& drive_dir, const std::string& oxts_dir,
   const std::string ts_path = drive_dir + "/velodyne_points/timestamps.txt";
   std::vector<double> all_ts;
   if (fs::exists(ts_path)) {
-    all_ts = read_timestamps(ts_path);
+    all_ts = read_timestamps_abs(ts_path);
   }
   for (int f : d.frames) {
     const auto fi = static_cast<std::size_t>(f);
-    d.stamps.push_back(fi < all_ts.size() ? all_ts[fi] : 0.1 * f);
+    const bool known = fi < all_ts.size() && std::isfinite(all_ts[fi]);
+    d.stamps_abs.push_back(known ? all_ts[fi] : std::numeric_limits<double>::quiet_NaN());
+    d.stamps.push_back(known ? all_ts[fi] : 0.1 * f);
   }
   const double t0 = d.stamps.front();
   for (double& t : d.stamps) {

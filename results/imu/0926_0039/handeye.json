@@ -1,0 +1,13 @@
+{
+  "pairs": 74,
+  "window_scans": 10,
+  "min_rotation_deg": 2,
+  "rot_err_vs_kitti_deg": 1.872,
+  "rot_err_axes_deg": [0.018573, -0.253637, -1.854644],
+  "rot_singular_values": [2.592118, 0.045091, 0.008745],
+  "rot_residual_rms_deg": 0.317141,
+  "t_est": [-0.544930, 0.062686, -1.019379],
+  "t_kitti": [-0.808676, 0.319556, -0.799723],
+  "trans_singular_values": [1.612515, 1.601093, 0.231593],
+  "trans_weak_direction": [0.005821, -0.001982, 0.999981]
+}

@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "python"))
 
-from lml_eval import calib_summary, reloc_summary  # noqa: E402
+from lml_eval import calib_summary, imu_summary, reloc_summary  # noqa: E402
 from lml_eval.tables import fmt, markdown_table  # noqa: E402
 
 
@@ -121,3 +121,60 @@ def test_ground_truth_check():
     sinking[:, 2] = -np.arange(100) * 1.0
     chk = trajectory_metrics.ground_truth_check(sinking)
     assert not chk["valid"] and chk["z_range_m"] > 90
+
+
+def test_imu_injection_summary():
+    rows = [
+        {"injected_deg": "0.0", "rot_err_deg": "0.4"},
+        {"injected_deg": "1.0", "rot_err_deg": "-0.2"},
+        {"injected_deg": "1.0", "rot_err_deg": "0.6"},
+        {"injected_deg": "1.0", "rot_err_deg": "0.3"},
+    ]
+    s = imu_summary.injection_summary(rows, "injected_deg", "rot_err_deg")
+    assert s[0.0] == {"trials": 1, "median_abs": 0.4, "max_abs": 0.4}
+    assert s[1.0]["trials"] == 3
+    assert s[1.0]["median_abs"] == pytest.approx(0.3)
+    assert s[1.0]["max_abs"] == pytest.approx(0.6)
+
+
+def test_time_offset_summary():
+    rows = [
+        {
+            "imu": "100hz",
+            "injected_ms": "0.0",
+            "estimated_ms": "65",
+            "error_ms": "65",
+            "cost": "1",
+            "cost_at_zero": "4",
+        },
+        {
+            "imu": "100hz",
+            "injected_ms": "-53.0",
+            "estimated_ms": "12.5",
+            "error_ms": "0.5",
+            "cost": "1",
+            "cost_at_zero": "2",
+        },
+        {
+            "imu": "100hz",
+            "injected_ms": "47.0",
+            "estimated_ms": "111",
+            "error_ms": "-1.0",
+            "cost": "1",
+            "cost_at_zero": "3",
+        },
+        {
+            "imu": "10hz",
+            "injected_ms": "0.0",
+            "estimated_ms": "110",
+            "error_ms": "110",
+            "cost": "2",
+            "cost_at_zero": "4",
+        },
+    ]
+    s = imu_summary.time_offset_summary(rows)
+    assert s["100hz"]["estimated_ms"] == 65.0
+    assert s["100hz"]["cost_reduction"] == pytest.approx(0.75)
+    assert s["100hz"]["injections"] == 2
+    assert s["100hz"]["max_abs_recovery_error_ms"] == pytest.approx(1.0)
+    assert s["10hz"]["max_abs_recovery_error_ms"] is None

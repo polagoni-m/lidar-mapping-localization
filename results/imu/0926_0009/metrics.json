@@ -1,0 +1,192 @@
+{
+  "metrics": {
+    "odometry": {
+      "frames": 222,
+      "path_length_m": 332.8782965422462,
+      "ate_rmse_m": 0.6111363738806093,
+      "ate_mean_m": 0.5574810370252317,
+      "ate_max_m": 1.3480318277181518,
+      "rpe_trans_mean_m": 0.6256558902060108,
+      "rpe_rot_mean_deg": 0.32787912588117946,
+      "rpe_delta_m": 50.0,
+      "drift_percent": 1.2513117804120215,
+      "endpoint_error_m": 4.293504878284683
+    },
+    "lio_lidar_only": {
+      "frames": 222,
+      "path_length_m": 332.8782965422462,
+      "ate_rmse_m": 0.6111363738806093,
+      "ate_mean_m": 0.5574810370252317,
+      "ate_max_m": 1.3480318277181518,
+      "rpe_trans_mean_m": 0.6256558902060108,
+      "rpe_rot_mean_deg": 0.32787912588117946,
+      "rpe_delta_m": 50.0,
+      "drift_percent": 1.2513117804120215,
+      "endpoint_error_m": 4.293504878284683
+    },
+    "lio_imu10": {
+      "frames": 222,
+      "path_length_m": 332.8782965422462,
+      "ate_rmse_m": 0.47859518814959895,
+      "ate_mean_m": 0.43954051303212527,
+      "ate_max_m": 0.9297943234106054,
+      "rpe_trans_mean_m": 0.8092866139629873,
+      "rpe_rot_mean_deg": 0.6197278141759969,
+      "rpe_delta_m": 50.0,
+      "drift_percent": 1.6185732279259748,
+      "endpoint_error_m": 4.110999180268896
+    },
+    "lio_imu100": {
+      "frames": 222,
+      "path_length_m": 332.8782965422462,
+      "ate_rmse_m": 0.5253784464956744,
+      "ate_mean_m": 0.48703896894911936,
+      "ate_max_m": 1.027286850939073,
+      "rpe_trans_mean_m": 0.6508528305448448,
+      "rpe_rot_mean_deg": 0.21521347304716285,
+      "rpe_delta_m": 50.0,
+      "drift_percent": 1.3017056610896895,
+      "endpoint_error_m": 4.0529576877015785
+    },
+    "imu_dead_reckoning": {
+      "frames": 222,
+      "path_length_m": 332.8782965422462,
+      "ate_rmse_m": 6.19438771796226,
+      "ate_mean_m": 5.327163136741271,
+      "ate_max_m": 15.076427240384554,
+      "rpe_trans_mean_m": 3.3606447049088275,
+      "rpe_rot_mean_deg": 0.2964586119369379,
+      "rpe_delta_m": 50.0,
+      "drift_percent": 6.721289409817655,
+      "endpoint_error_m": 20.731737969701417
+    }
+  },
+  "lio": {
+    "drive": "2011_09_26_drive_0009_sync",
+    "scans": 222,
+    "imu100_samples": 4680,
+    "imu10_samples": 447,
+    "time_offset_ms": 66.1494,
+    "imu100": {
+      "imu_factors": 221,
+      "initial_error": 37641.2,
+      "final_error": 15.2759,
+      "gyro_bias": [
+        3.5e-05,
+        -0.000123,
+        -0.000492
+      ],
+      "acc_bias": [
+        0.018688,
+        -0.00101,
+        -0.005153
+      ],
+      "ms": 37.615
+    },
+    "imu10": {
+      "imu_factors": 221,
+      "initial_error": 44037.2,
+      "final_error": 44.1568,
+      "gyro_bias": [
+        -0.000251,
+        3.2e-05,
+        -0.000194
+      ],
+      "acc_bias": [
+        -0.018553,
+        -0.062607,
+        -0.005756
+      ],
+      "ms": 26.666
+    },
+    "lidar_only": {
+      "imu_factors": 0,
+      "initial_error": 0.0660957,
+      "final_error": 6.11926e-14,
+      "gyro_bias": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "acc_bias": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "ms": 23.5527
+    }
+  },
+  "handeye": {
+    "pairs": 92,
+    "window_scans": 10,
+    "min_rotation_deg": 2,
+    "rot_err_vs_kitti_deg": 0.555032,
+    "rot_err_axes_deg": [
+      -0.027315,
+      -0.026904,
+      -0.553706
+    ],
+    "rot_singular_values": [
+      9.519066,
+      0.006305,
+      0.003726
+    ],
+    "rot_residual_rms_deg": 0.132872,
+    "t_est": [
+      -0.843021,
+      -0.002724,
+      -0.00314
+    ],
+    "t_kitti": [
+      -0.808676,
+      0.319556,
+      -0.799723
+    ],
+    "trans_singular_values": [
+      3.023254,
+      3.02293,
+      0.100569
+    ],
+    "trans_weak_direction": [
+      -0.00375,
+      0.007897,
+      0.999962
+    ]
+  },
+  "handeye_injection": {
+    "0.0": {
+      "trials": 1,
+      "median_abs": 0.555,
+      "max_abs": 0.555
+    },
+    "1.0": {
+      "trials": 10,
+      "median_abs": 0.555,
+      "max_abs": 0.555
+    },
+    "2.0": {
+      "trials": 10,
+      "median_abs": 0.555,
+      "max_abs": 0.555
+    },
+    "5.0": {
+      "trials": 10,
+      "median_abs": 0.555,
+      "max_abs": 0.555
+    }
+  },
+  "time_offset": {
+    "100hz": {
+      "estimated_ms": 66.15,
+      "cost_reduction": 0.7169811320754718,
+      "injections": 6,
+      "max_abs_recovery_error_ms": 0.94
+    },
+    "10hz": {
+      "estimated_ms": 110.61,
+      "cost_reduction": 0.9332206255283179,
+      "injections": 6,
+      "max_abs_recovery_error_ms": 0.01
+    }
+  }
+}

@@ -23,10 +23,11 @@ std::vector<SE3> lidar_poses_from_imu(const std::vector<SE3>& T_w_imu, const SE3
 /// One KITTI raw drive restricted to the Velodyne frames present on disk.
 struct Drive {
   std::string name;
-  std::string velodyne_dir;       ///< .../velodyne_points/data
-  std::vector<int> frames;        ///< frame indices present on disk
-  std::vector<double> stamps;     ///< seconds since the first frame on disk
-  std::vector<SE3> ground_truth;  ///< LiDAR poses from OXTS, relative to the first frame on disk
+  std::string velodyne_dir;        ///< .../velodyne_points/data
+  std::vector<int> frames;         ///< frame indices present on disk
+  std::vector<double> stamps;      ///< seconds since the first frame on disk
+  std::vector<double> stamps_abs;  ///< absolute LiDAR timestamps (NaN if unknown)
+  std::vector<SE3> ground_truth;   ///< LiDAR poses from OXTS, relative to the first frame on disk
   bool has_ground_truth = false;
   std::string scan_path(std::size_t i) const;
 };
