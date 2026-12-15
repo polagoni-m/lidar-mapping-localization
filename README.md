@@ -43,7 +43,7 @@ scan (.bin) ─► range filter 3–80 m ─► voxel 0.5 m ─► deskew (const
                                                         ▼
             GTSAM pose graph ◄── BetweenFactor(odometry) ── keyframe node
                  ▲
-                 └── BetweenFactor(loop) ◄── ICP verification (8 m → 3 m → 1.5 m gates)
+                 └── BetweenFactor(loop) ◄── ICP verification (coarse-to-fine)
                                               ◄── Scan Context (ring key k-NN, column-shift yaw)
                                               ◄── radius search around the current estimate
 saved keyframe map ─► relocalizer: Scan Context top-k ─► ICP vs submap ─► accept / reject
@@ -137,7 +137,12 @@ Non-keyframe poses follow their keyframe: T_frame = T_kf^opt · (T_kf^odom)⁻¹
   cosine distance (< 0.35) picks the match, and the best shift gives the yaw.
 - **Radius search:** a second path finds the nearest keyframe within 8 m of the current estimate.
 - **Time gap:** both paths only consider keyframes ≥ 30 s older.
-- **Verification:** coarse-to-fine ICP (8 m, then 3 m, then 1.5 m correspondence gates). A loop
+- **Verification:** coarse-to-fine ICP: two coarse passes (Huber δ = 2 m, then 1 m, 15 iterations
+  each) and a final pass with the odometry settings. The coarse passes request 8 m and 3 m
+  correspondence gates, but the voxel map's neighbour search only covers the 3×3×3 block of 1 m
+  voxels around each point, so no correspondence is more than about 1–2 m away in any pass.
+  Multi-metre offsets are closed over the iterations rather than in one step
+  (`Registration.CoarseToFineRecoversAMultiMetreOffset` closes 6.7 m on a synthetic scene). A loop
   is accepted if fitness ≥ 0.6 (share of points within 0.3 m) and RMSE ≤ 0.25 m.
 
 ### LiDAR–camera mis-alignment (Levinson and Thrun, RSS 2013 style)
@@ -345,7 +350,10 @@ with `lml_slam --save-map`.
   different day. These must be rejected.
 
 **Success** means accepted and within 0.5 m / 2° of the OXTS-implied pose. That pose is computed
-through the nearest map keyframe, so map drift is not counted.
+through the nearest map keyframe, so map drift is not counted. The median errors in the table are
+taken over the successful queries only. Held-out scans sit between map keyframes about 2 m apart
+(every one is within 2 m of a keyframe, see the distance table), so they are the easy case; the
+revisit set is the harder test.
 
 <!-- BEGIN relocalization -->
 | query set | queries | accepted | success | success rate | wrong accepts | median err [m] | median err [deg] | median ms/query |
@@ -464,6 +472,8 @@ reckoning with my preintegrator, starting from the LiDAR velocity.
   - it gets worse on 0027 (0.33 → 0.45 m) and 0032.
 - **Weak odometry.** In the scan-to-scan ablation the IMU factors halve the ATE (4.31 → 2.05 m).
 - **10 Hz vs 100 Hz.** The 10 Hz sync OXTS gives consistently worse rotation RPE than 100 Hz.
+  The comparison is not only about rate: the 100 Hz runs shift the IMU by their estimated time
+  offset (63–73 ms), while the 10 Hz runs use the sync timestamps as they are (offset 0).
 - **Drive 0032.** IMU-only dead reckoning reaches 126 m ATE there, against 1.6–6.2 m on the other
   2011_09_26 drives. Its accelerometer data fits the INS trajectory much worse, and the IMU
   factors make that drive worse.
@@ -523,7 +533,7 @@ measured against the unperturbed estimate.
 - **10 Hz.** The sync OXTS gives 110–118 ms, 42–54 ms more. That matches the half-period lag
   of a zero-order hold (50 ms at 10 Hz minus 5 ms at 100 Hz): the hold treats each rate sample as
   constant over the *following* interval. This is a property of the estimator's signal model, not
-  a second clock offset.
+  a second clock offset. The same hold adds about 5 ms to the 100 Hz values themselves.
 - **What the 65–70 ms means.** It is the offset between the Velodyne timestamps and the OXTS
   clock *as seen by this odometry's pose convention*: a scan pose is taken at the deskew
   reference time. It is not a measured trigger offset.
@@ -578,10 +588,11 @@ build/apps/lml_imu --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu calib_imu
 
 ## Tests and CI
 
-- **gtest** (`ctest`): 65 tests on synthetic fixtures only. They cover:
+- **gtest** (`ctest`): 67 tests on synthetic fixtures only. They cover:
   - SE(3) identities and analytic vs numeric Jacobians;
-  - voxel map and plane fitting;
-  - point-to-plane and GICP recovery of a known transform;
+  - voxel map and plane fitting, including the reach of the neighbour search;
+  - point-to-plane and GICP recovery of a known transform, and coarse-to-fine recovery of a 6.7 m
+    offset;
   - OXTS/Mercator conversion and calibration parsing;
   - deskewing;
   - Scan Context yaw recovery;
@@ -630,6 +641,12 @@ build/apps/lml_imu --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu calib_imu
     Translation uses INS increments, not pure IMU data.
   - The time offset reflects the pose-time convention as well as any clock offset. No independent
     reference was available.
+- **Neighbour search reach.** k-NN in the voxel map searches only the 3×3×3 voxel block, so
+  correspondence gates above one voxel size are only partly applied (see Scan Context and
+  verification). An exact search that honours the full gate was tried once during verification
+  and was not adopted: it made odometry less accurate (0027 point-to-plane ATE 0.33 → 0.38 m,
+  2011_09_26 GICP mean ATE 1.10 → 1.32 m) and negative relocalization queries about 3× slower
+  (`results/knn_search_ablation.md`).
 - **Fixed parameters.** Voxel sizes, thresholds and sigmas are fixed by hand. The calibration
   threshold is the only parameter chosen on a held-out split.
 
