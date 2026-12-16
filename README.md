@@ -580,7 +580,8 @@ raw scan k ─► IMU deskew from current (X_k, V_k, B_k) ─► point-to-plane 
 - **Iterated association.** Correspondences and Huber weights are fixed within one iSAM2 update.
   Between rounds the scan is re-deskewed and re-associated at the new estimate, and the scan's
   LiDAR factor is replaced (`removeFactorIndices`). This is an ICP-style outer loop inside the
-  smoother, comparable to FAST-LIO's iterated EKF.
+  smoother, similar in purpose to the iterated update of FAST-LIO's IEKF. It is not an IEKF, and
+  no comparison with FAST-LIO or LIO-SAM was run.
 - **IMU deskewing.** Each point gets its sweep time from its azimuth. It is moved with the IMU pose
   propagated (forwards and, with the exact inverse steps, backwards) from the current estimate of
   X_k, V_k and B_k, through the LiDAR–IMU extrinsic. The sweep is cut into 101 bins of 1 ms.
@@ -617,7 +618,10 @@ odometry at the nominal rate (mean ATE 2.26 m against 0.57 m). The planned ablat
 untuned P17 values (acc 0.05 m/s²/√Hz, gyro 0.005 rad/s/√Hz, σ = 0.05 m) did much better on all
 five held-out drives. It was then also run on the stress configurations. Below it is labelled
 **post-hoc**: it was not selected by the protocol, and choosing it after seeing held-out results
-would be tuning on the test drives. Both are reported.
+would be tuning on the test drives. Both are reported. The P17 values themselves were hand-set
+during the earlier P17 work on these same drives (including 0027), so they are not independent of
+the held-out set either. The time offset τ of each drive is estimated from that drive's own LiDAR
+and gyro data (no ground truth), as in the sections above.
 
 ### Comparison and stress tests
 
@@ -700,13 +704,20 @@ Drive 0027 (loop, 694 m), from `results/tight_lio/table_*.md`:
 
 Reading the results:
 
-- **Where tight coupling helps.** At 1.25 Hz and with 1–2 s outages it is the only method that
-  stays at its nominal accuracy on every held-out drive: mean ATE 0.55 m in both stress cases.
-  The LiDAR-only odometry fails on several drives and so does the smoother built on it, because a
-  scan-matcher that has diverged gives the smoother wrong relative poses. The IMU prediction gives
-  the tight estimator an initial guess good enough for data association across a 0.8 s gap or a
-  2 s outage. Even the train-tuned setting has a mean ATE of 1.03 m (1.25 Hz) and 1.73 m
-  (outages), against 24.7–56.1 m and 4.5–39.6 m for the four baselines.
+- **Where tight coupling helps.** At 1.25 Hz and with 1–2 s outages, the post-hoc P17-noise
+  variant is the only method that stays at its nominal accuracy on every held-out drive (mean ATE
+  0.55 m in both stress cases). The LiDAR-only odometry fails on several drives and so does the
+  smoother built on it, because a scan-matcher that has diverged gives the smoother wrong relative
+  poses. The IMU prediction gives the tight estimator an initial guess good enough for data
+  association across a 0.8 s gap or a 2 s outage. The train-tuned setting has a mean ATE of
+  1.03 m (1.25 Hz) and 1.73 m (outages), against 24.7–56.1 m and 4.5–39.6 m for the four
+  baselines.
+- **The outage means rest on one drive.** With outages, the gap between tight coupling and the
+  best baselines comes from drive 0027 alone: it is the longest drive (11 outages, against 3–5 on
+  the others), and both time-aware baselines fail there (20.1 m and 26.6 m). Without 0027, the mean
+  ATE with outages is 0.58 m for the loosely coupled smoother over time-aware odometry, 0.59 m for
+  time-aware LiDAR-only odometry, 0.61 m for the post-hoc tight variant and 1.64 m for the
+  train-tuned one (`results/tight_lio/table_drop.md`).
 - **Where it does not.** At 5 Hz and 2.5 Hz, the loosely coupled smoother over the time-aware
   odometry has the lowest mean ATE (0.43–0.44 m against 0.55–0.57 m for the post-hoc tight
   variant). Its rotational drift is also about half (0.15–0.18° against 0.30–0.31° per 50 m). Two
@@ -735,8 +746,9 @@ explained. With the train-tuned noise the ranking is inconsistent across drives.
 
 Runtime (`results/tight_lio/runtime.md`), offline on a laptop under WSL2: in sequential runs with 4 OpenMP threads at the nominal
 rate, the tight estimator (P17 noise) takes 21–75 ms per scan on average (p95 39–134 ms) with
-2.5–3.1 re-association rounds. The LiDAR-only odometry measured in the same session took 49–193 ms
-per scan. The laptop was shared with other workloads during these runs (load average about 10–13
+2.5–3.1 re-association rounds. These per-scan times exclude the one-off initialisation (LiDAR-only
+odometry over the first 8 scans, whose estimates are all emitted after the 8th scan). The
+LiDAR-only odometry measured in the same session took 49–193 ms per scan. The laptop was shared with other workloads during these runs (load average about 10–13
 on 12 logical CPUs). All timings here are therefore higher than the idle-machine numbers above
 (36.5 ms per scan for the same LiDAR-only odometry on 0027). Compare them with each other only.
 
