@@ -756,6 +756,14 @@ on 12 logical CPUs). All timings here are therefore higher than the idle-machine
 unit's GPS-aided INS solution. IMU-aided results are therefore not independent of the reference.
 They rank variants; they are not an independent accuracy claim.
 
+**Repeatability.** The LiDAR-only and loosely coupled runs are repeatable to the printed digits.
+The tightly coupled runs are not bit-for-bit repeatable: GTSAM is built with TBB, and its parallel
+elimination changes the floating-point order between runs. In an independent rerun on 0027 and 0014
+(nominal and outages, both noise settings), tight ATE moved by up to 2.2 % from the committed
+values (0027: train-tuned 3.689 → 3.749 m nominal and 2.061 → 2.016 m with outages; P17 noise
+0.302 → 0.301–0.304 m and 0.325 → 0.317–0.318 m), and by under 0.5 % on 0014. Treat differences
+of a few per cent between tight variants as noise.
+
 ## Reproduce
 
 Dependencies on Ubuntu 24.04:
