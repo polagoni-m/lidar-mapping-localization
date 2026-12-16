@@ -44,7 +44,8 @@ std::vector<StampedPose> stamped(const Drive& d, const std::vector<SE3>& poses) 
 void usage() {
   std::cerr << "usage: lml_slam --drive DIR --out DIR [--oxts DIR --calib-imu FILE]\n"
                "  [--method point_to_plane|gicp] [--no-loops] [--max-frames N]\n"
-               "  [--save-map FILE] [--keyframe-dist M] [--scan-to-scan]\n";
+               "  [--save-map FILE] [--keyframe-dist M] [--scan-to-scan]\n"
+               "  [--stride N] [--drop a:b,c:d] [--keep-head S] [--cv-dt]\n";
 }
 
 }  // namespace
@@ -58,8 +59,12 @@ int main(int argc, char** argv) {
     }
     const std::string out_dir = a.required("out");
     std::filesystem::create_directories(out_dir);
+    FrameSelection sel;
+    sel.stride = a.integer("stride", 1);
+    sel.drop = parse_windows(a.str("drop"));
+    sel.keep_head_s = a.num("keep-head", 0.0);
     const Drive drive = load_drive(a.required("drive"), a.str("oxts"), a.str("calib-imu"),
-                                   a.integer("max-frames", 0));
+                                   a.integer("max-frames", 0), sel);
 
     SlamParams p;
     p.odom.reg.method = method_from_string(a.str("method", "point_to_plane"));
@@ -68,6 +73,8 @@ int main(int argc, char** argv) {
     p.odom.scan_to_scan = a.has("scan-to-scan");
     p.odom.deskew = !a.has("no-deskew");
     p.odom.deskew_sign = a.num("deskew-sign", 1.0);
+    p.odom.time_scaled_velocity = a.has("cv-dt");
+    p.odom.coarse_to_fine_start = a.has("cv-dt");  // the "time-aware" baseline gets both
     p.enable_loop_closure = !a.has("no-loops");
     p.loop.sc_threshold = a.num("sc-threshold", p.loop.sc_threshold);
     p.loop.radius_search = a.num("radius-search", p.loop.radius_search);
@@ -143,6 +150,12 @@ int main(int argc, char** argv) {
        << "  \"method\": \"" << to_string(p.odom.reg.method) << "\",\n"
        << "  \"scan_to_scan\": " << (p.odom.scan_to_scan ? "true" : "false") << ",\n"
        << "  \"deskew\": " << (p.odom.deskew ? "true" : "false") << ",\n"
+       << "  \"time_scaled_velocity\": " << (p.odom.time_scaled_velocity ? "true" : "false")
+       << ",\n"
+       << "  \"coarse_to_fine_start\": " << (p.odom.coarse_to_fine_start ? "true" : "false")
+       << ",\n"
+       << "  \"stride\": " << sel.stride << ",\n"
+       << "  \"drop_windows\": " << sel.drop.size() << ",\n"
        << "  \"loop_closure\": " << (p.enable_loop_closure ? "true" : "false") << ",\n"
        << "  \"frames\": " << st.frames << ",\n"
        << "  \"first_frame\": " << drive.frames.front() << ",\n"

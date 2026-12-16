@@ -26,6 +26,14 @@ struct OdometryParams {
   bool deskew = true;
   double scan_period = 0.1;  ///< seconds per sweep (HDL-64E at 10 Hz)
   double deskew_sign = 1.0;  ///< sweep direction convention (+1 for KITTI)
+  /// Time-aware constant velocity (off by default, which keeps the published numbers): the last
+  /// relative motion is rescaled by (current gap / gap it was measured over) for the prediction,
+  /// and the deskew uses the gap the motion was measured over. Matters only when scan gaps vary
+  /// (subsampling changes, dropouts); with a fixed scan rate both settings nearly coincide.
+  bool time_scaled_velocity = false;
+  /// Use coarse-to-fine registration for the second scan, where no motion estimate exists yet
+  /// and the identity prediction can be metres off (low scan rates). Off by default.
+  bool coarse_to_fine_start = false;
   RegistrationParams reg;
 };
 
@@ -66,6 +74,7 @@ class LidarOdometry {
   SE3 velocity_;  ///< last relative motion prev <- current
   SE3 last_keyframe_pose_;
   double last_stamp_ = 0.0;
+  double velocity_dt_ = 0.0;  ///< time span of velocity_ (time_scaled_velocity only)
   bool initialized_ = false;
 };
 

@@ -1,10 +1,14 @@
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "lml/kitti_io.hpp"
 #include "lml/odometry.hpp"
 #include "lml/trajectory.hpp"
 
@@ -57,6 +61,50 @@ TEST(Deskew, ZeroMotionIsIdentity) {
   for (std::size_t i = 0; i < c.size(); ++i) {
     EXPECT_LT((c[i] - d[i]).norm(), 1e-12);
   }
+}
+
+TEST(FrameSelection, ParsesWindows) {
+  const auto w = parse_windows("6:7,16:18.5");
+  ASSERT_EQ(w.size(), 2u);
+  EXPECT_DOUBLE_EQ(w[1].first, 16.0);
+  EXPECT_DOUBLE_EQ(w[1].second, 18.5);
+  EXPECT_TRUE(parse_windows("").empty());
+  EXPECT_THROW(parse_windows("3"), std::invalid_argument);
+}
+
+TEST(FrameSelection, StrideDropsAndKeepHead) {
+  // 40 empty scans at 5 Hz (every 2nd frame index, like the on-disk drives), no OXTS.
+  namespace fs = std::filesystem;
+  const fs::path root = fs::temp_directory_path() / "lml_sel_drive";
+  fs::remove_all(root);
+  fs::create_directories(root / "velodyne_points" / "data");
+  std::ofstream ts(root / "velodyne_points" / "timestamps.txt");
+  for (int f = 0; f < 80; ++f) {
+    char line[64];
+    std::snprintf(line, sizeof(line), "2011-09-26 13:00:%02d.%06d000\n", 10 + f / 10,
+                  (f % 10) * 100000);
+    ts << line;
+    if (f % 2 == 0) {
+      std::ofstream((root / "velodyne_points" / "data" / (frame_stem(f) + ".bin")).string());
+    }
+  }
+  ts.close();
+  FrameSelection sel;
+  sel.stride = 2;
+  sel.drop = {{4.0, 5.0}};
+  sel.keep_head_s = 2.0;
+  const Drive d = load_drive(root.string(), "", "", 0, sel);
+  // Head [0, 2) s: all 10 scans. Then every 2nd on-disk scan except [4, 5) s.
+  std::vector<int> expected;
+  for (int i = 0; i < 40; ++i) {
+    const double t = 0.2 * i;
+    if (t < 2.0 - 1e-9 || (i % 2 == 0 && !(t >= 4.0 - 1e-9 && t < 5.0 - 1e-9))) {
+      expected.push_back(2 * i);
+    }
+  }
+  EXPECT_EQ(d.frames, expected);
+  EXPECT_DOUBLE_EQ(d.stamps.front(), 0.0);
+  fs::remove_all(root);
 }
 
 TEST(Deskew, MovesPointsByTheirShareOfTheSweep) {

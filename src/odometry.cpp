@@ -48,9 +48,12 @@ OdometryFrame LidarOdometry::process(const Cloud& scan, double stamp) {
   Cloud frame = voxel_downsample(filtered, params_.frame_voxel);
   const double dt = stamp - last_stamp_;
   last_stamp_ = stamp;
+  const bool scaled = params_.time_scaled_velocity && velocity_dt_ > 1e-3;
   if (initialized_ && params_.deskew && dt > 1e-3) {
     // velocity_ spans one frame interval dt; a sweep lasts scan_period.
-    frame = deskew_cloud(frame, velocity_.log() * (params_.scan_period / dt), params_.deskew_sign);
+    const double span = scaled ? velocity_dt_ : dt;
+    frame =
+        deskew_cloud(frame, velocity_.log() * (params_.scan_period / span), params_.deskew_sign);
   }
 
   if (!initialized_) {
@@ -70,13 +73,21 @@ OdometryFrame LidarOdometry::process(const Cloud& scan, double stamp) {
   if (params_.reg.method == RegistrationMethod::kGicp) {
     covs = estimate_covariances(source, params_.source_voxel * 2.0, params_.covariance_knn);
   }
-  const SE3 prediction = pose_ * velocity_;  // constant velocity model
+  // Constant velocity model (per frame, or per second with time_scaled_velocity).
+  const SE3 prediction =
+      scaled ? pose_ * SE3::exp(velocity_.log() * (dt / velocity_dt_)) : pose_ * velocity_;
   const auto t_reg = std::chrono::steady_clock::now();
+  const bool first_motion = velocity_dt_ <= 0.0;
   const RegistrationResult reg =
-      register_scan_to_map(source, covs.empty() ? nullptr : &covs, map_, prediction, params_.reg);
+      params_.coarse_to_fine_start && first_motion
+          ? register_coarse_to_fine(source, covs.empty() ? nullptr : &covs, map_, prediction,
+                                    params_.reg)
+          : register_scan_to_map(source, covs.empty() ? nullptr : &covs, map_, prediction,
+                                 params_.reg);
   out.register_ms = ms_since(t_reg);
 
   velocity_ = pose_.inverse() * reg.T;
+  velocity_dt_ = dt;
   pose_ = reg.T;
   out.pose = pose_;
   out.iterations = reg.iterations;

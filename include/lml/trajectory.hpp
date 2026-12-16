@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "lml/types.hpp"
@@ -32,10 +33,25 @@ struct Drive {
   std::string scan_path(std::size_t i) const;
 };
 
+/// Which of the scans on disk a run uses (stress tests). The default keeps all of them.
+struct FrameSelection {
+  int stride = 1;  ///< keep every stride-th scan on disk
+  /// Dropped time windows [start, end) in seconds since the first scan on disk (LiDAR outages).
+  std::vector<std::pair<double, double>> drop;
+  /// Scans in the first keep_head_s seconds are never removed, so every method starts (and the
+  /// tightly coupled LIO initialises) at the on-disk rate before the stress begins.
+  double keep_head_s = 0.0;
+};
+
+/// Parses "a:b,c:d" (seconds) into drop windows; an empty string gives none.
+std::vector<std::pair<double, double>> parse_windows(const std::string& s);
+
 /// drive_dir contains velodyne_points/; oxts_dir contains data/*.txt (may be empty to skip GT);
 /// calib_imu_to_velo is the KITTI calibration file. max_frames <= 0 keeps every frame.
+/// Stamps and ground truth are relative to the first *selected* scan.
 Drive load_drive(const std::string& drive_dir, const std::string& oxts_dir,
-                 const std::string& calib_imu_to_velo, int max_frames = 0);
+                 const std::string& calib_imu_to_velo, int max_frames = 0,
+                 const FrameSelection& selection = FrameSelection());
 
 /// Path length of a trajectory (sum of translation steps).
 double path_length(const std::vector<SE3>& poses);

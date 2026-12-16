@@ -1,5 +1,6 @@
 #include "lml/registration.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -78,6 +79,38 @@ void evaluate_alignment(const Cloud& source, const VoxelMap& target, const SE3& 
   }
   *fitness = source.empty() ? 0.0 : static_cast<double>(inliers) / source.size();
   *rmse = inliers == 0 ? 0.0 : std::sqrt(sum_sq / static_cast<double>(inliers));
+}
+
+std::vector<PlaneCorrespondence> associate_point_to_plane(const Cloud& source,
+                                                          const VoxelMap& target, const SE3& T,
+                                                          const RegistrationParams& params) {
+  std::vector<PlaneCorrespondence> out;
+#pragma omp parallel
+  {
+    std::vector<PlaneCorrespondence> local;
+    std::vector<Vec3> nn;
+#pragma omp for schedule(static) nowait
+    for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(source.size()); ++i) {
+      const Vec3& p = source[static_cast<std::size_t>(i)];
+      const Vec3 x = T * p;
+      if (target.knn(x, params.knn, params.max_correspondence_distance, &nn) < 3) {
+        continue;
+      }
+      const LocalGeometry g = fit_local_geometry(nn);
+      if (!g.valid || g.planarity < params.min_planarity) {
+        continue;
+      }
+      const double r = g.normal.dot(x - g.mean);
+      local.push_back({p, g.mean, g.normal, huber_weight(r, params.huber_delta)});
+    }
+#pragma omp critical
+    out.insert(out.end(), local.begin(), local.end());
+  }
+  // The thread interleaving above is not deterministic; a fixed order keeps runs repeatable.
+  std::sort(out.begin(), out.end(), [](const PlaneCorrespondence& a, const PlaneCorrespondence& b) {
+    return std::lexicographical_compare(a.p.data(), a.p.data() + 3, b.p.data(), b.p.data() + 3);
+  });
+  return out;
 }
 
 RegistrationResult register_scan_to_map(const Cloud& source, const std::vector<Mat3>* source_covs,

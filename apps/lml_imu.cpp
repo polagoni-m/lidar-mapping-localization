@@ -78,8 +78,15 @@ int main(int argc, char** argv) {
     const Args args(argc, argv);
     const std::string out = args.required("out");
     fs::create_directories(out);
-    const Drive drive =
-        load_drive(args.required("drive"), args.required("oxts"), args.required("calib-imu"));
+    FrameSelection sel;
+    sel.stride = args.integer("stride", 1);
+    sel.drop = parse_windows(args.str("drop"));
+    sel.keep_head_s = args.num("keep-head", 0.0);
+    const Drive drive = load_drive(args.required("drive"), args.required("oxts"),
+                                   args.required("calib-imu"), 0, sel);
+    // --lio-only: skip the calibration experiments and run only the smoothing variants, with the
+    // time offset given by --time-offset-ms (stress tests reuse the full-rate estimate).
+    const bool lio_only = args.has("lio-only");
     const SE3 T_velo_imu = read_rigid_calib(args.required("calib-imu"));
     const auto odom_st = read_tum(args.required("odometry"));
     if (odom_st.size() != drive.frames.size()) {
@@ -116,9 +123,17 @@ int main(int argc, char** argv) {
     for (const SE3& T : odom) {
       lidar_R.push_back(T.so3());
     }
-    const TimeOffsetResult tau100 = estimate_time_offset(t_abs, lidar_R, imu100);
-    const TimeOffsetResult tau10 = estimate_time_offset(t_abs, lidar_R, imu10);
-    {
+    TimeOffsetResult tau100;
+    TimeOffsetResult tau10;
+    if (args.has("time-offset-ms")) {
+      tau100.tau = args.num("time-offset-ms", 0.0) * 1e-3;
+    } else {
+      tau100 = estimate_time_offset(t_abs, lidar_R, imu100);
+    }
+    if (!lio_only) {
+      tau10 = estimate_time_offset(t_abs, lidar_R, imu10);
+    }
+    if (!lio_only) {
       std::ofstream f(out + "/time_offset.csv");
       f << "imu,injected_ms,estimated_ms,error_ms,cost,cost_at_zero,intervals\n";
       auto row = [&](const char* name, double inj, const TimeOffsetResult& r, double base) {
@@ -146,8 +161,9 @@ int main(int argc, char** argv) {
     const int win = args.integer("handeye-window", 10);
     const double min_deg = args.num("handeye-min-deg", 2.0);
     const auto base_pairs =
-        make_pairs(odom, t_abs, T_w_imu, imu100, tau100.tau, win, 1, min_deg, SO3());
-    {
+        lio_only ? std::vector<MotionPair>()
+                 : make_pairs(odom, t_abs, T_w_imu, imu100, tau100.tau, win, 1, min_deg, SO3());
+    if (!lio_only) {
       std::ofstream f(out + "/handeye.csv");
       f << "trial,injected_deg,pairs,rot_err_deg,rot_err_vs_kitti_deg,roll_err_deg,pitch_err_deg,"
            "yaw_err_deg,rot_sv0,rot_sv1,rot_sv2,rot_residual_rms_deg,t_err_xy_m,t_err_z_m,"

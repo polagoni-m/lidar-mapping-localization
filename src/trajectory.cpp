@@ -1,5 +1,6 @@
 #include "lml/trajectory.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -74,8 +75,26 @@ std::string Drive::scan_path(std::size_t i) const {
   return velodyne_dir + "/" + frame_stem(frames.at(i)) + ".bin";
 }
 
+std::vector<std::pair<double, double>> parse_windows(const std::string& s) {
+  std::vector<std::pair<double, double>> out;
+  std::stringstream ss(s);
+  std::string item;
+  while (std::getline(ss, item, ',')) {
+    if (item.empty()) {
+      continue;
+    }
+    const auto colon = item.find(':');
+    if (colon == std::string::npos) {
+      throw std::invalid_argument("window must be start:end, got " + item);
+    }
+    out.emplace_back(std::stod(item.substr(0, colon)), std::stod(item.substr(colon + 1)));
+  }
+  return out;
+}
+
 Drive load_drive(const std::string& drive_dir, const std::string& oxts_dir,
-                 const std::string& calib_imu_to_velo, int max_frames) {
+                 const std::string& calib_imu_to_velo, int max_frames,
+                 const FrameSelection& selection) {
   Drive d;
   d.name = fs::path(drive_dir).filename().string();
   if (d.name.empty()) {
@@ -94,11 +113,34 @@ Drive load_drive(const std::string& drive_dir, const std::string& oxts_dir,
   if (fs::exists(ts_path)) {
     all_ts = read_timestamps_abs(ts_path);
   }
+  auto stamp_of = [&](int f) {
+    const auto fi = static_cast<std::size_t>(f);
+    return fi < all_ts.size() && std::isfinite(all_ts[fi]) ? all_ts[fi] : 0.1 * f;
+  };
+  if (selection.stride > 1 || !selection.drop.empty()) {  // keep_head_s alone changes nothing
+    const double t_first = stamp_of(d.frames.front());
+    std::vector<int> kept;
+    for (std::size_t i = 0; i < d.frames.size(); ++i) {
+      const double t = stamp_of(d.frames[i]) - t_first;
+      bool dropped = i % static_cast<std::size_t>(std::max(selection.stride, 1)) != 0;
+      for (const auto& [a, b] : selection.drop) {
+        dropped = dropped || (t >= a && t < b);
+      }
+      dropped = dropped && t >= selection.keep_head_s;
+      if (!dropped) {
+        kept.push_back(d.frames[i]);
+      }
+    }
+    d.frames = kept;
+    if (d.frames.empty()) {
+      throw std::runtime_error("frame selection removed every scan");
+    }
+  }
   for (int f : d.frames) {
     const auto fi = static_cast<std::size_t>(f);
     const bool known = fi < all_ts.size() && std::isfinite(all_ts[fi]);
     d.stamps_abs.push_back(known ? all_ts[fi] : std::numeric_limits<double>::quiet_NaN());
-    d.stamps.push_back(known ? all_ts[fi] : 0.1 * f);
+    d.stamps.push_back(stamp_of(f));
   }
   const double t0 = d.stamps.front();
   for (double& t : d.stamps) {

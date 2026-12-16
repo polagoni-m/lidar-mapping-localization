@@ -68,6 +68,22 @@ RegistrationResult register_coarse_to_fine(const Cloud& source,
                                            const RegistrationParams& params);
 
 /// Fitness and RMSE of a cloud against a map for a given pose (no optimisation).
+/// One point-to-plane correspondence: source point p (scan frame), plane point q and unit normal
+/// n (map frame), and the robust (Huber) weight evaluated at the association pose.
+struct PlaneCorrespondence {
+  Vec3 p;
+  Vec3 q;
+  Vec3 n;
+  double weight = 1.0;
+};
+
+/// Point-to-plane data association at pose T (map <- scan), with the same neighbour search,
+/// plane fit and planarity test as register_scan_to_map. Used by the tightly coupled LIO, which
+/// puts these residuals into its factor graph instead of solving them on their own.
+std::vector<PlaneCorrespondence> associate_point_to_plane(const Cloud& source,
+                                                          const VoxelMap& target, const SE3& T,
+                                                          const RegistrationParams& params);
+
 void evaluate_alignment(const Cloud& source, const VoxelMap& target, const SE3& T,
                         double inlier_distance, double* fitness, double* rmse);
 
