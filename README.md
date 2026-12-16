@@ -1,6 +1,6 @@
 # lidar-mapping-localization
 
-A C++17 3D LiDAR odometry and mapping stack evaluated on KITTI raw data. It has five parts:
+A C++17 3D LiDAR odometry and mapping stack evaluated on KITTI raw data. It has six parts:
 
 - **LOAM-style scan-to-map registration.** Point-to-plane ICP or GICP runs Gauss-Newton on SE(3)
   with Sophus. Its analytic Jacobians are unit-tested against numeric ones.
@@ -12,10 +12,14 @@ A C++17 3D LiDAR odometry and mapping stack evaluated on KITTI raw data. It has 
 - **LiDAR–IMU.** On-manifold IMU preintegration (Forster et al.) with bias Jacobians, GTSAM
   `CombinedImuFactor` LiDAR-inertial smoothing, hand-eye LiDAR–IMU extrinsic calibration and
   LiDAR–IMU time-offset estimation, all from the OXTS GPS/IMU packets.
+- **Tightly coupled LiDAR-inertial odometry.** Raw point-to-plane residuals and IMU preintegration
+  factors in one iSAM2 smoother, with IMU deskewing, bias and velocity estimation and a
+  LiDAR-inertial gravity initialisation ([section](#tightly-coupled-lidar-inertial-odometry)).
 
 All results come from offline processing of public KITTI raw drives on a laptop (WSL2, Ubuntu
 24.04, 4 OpenMP threads). Every number below comes from a file in [`results/`](results), which
-`scripts/run_experiments.sh` regenerates.
+`scripts/run_experiments.sh` (and, for the tightly coupled LIO,
+`scripts/run_tight_lio.sh`) regenerates.
 
 ![trajectories](results/plots/trajectories_0027.png)
 
@@ -25,9 +29,10 @@ All results come from offline processing of public KITTI raw drives on a laptop 
 2. [The math](#the-math)
 3. [Data](#data)
 4. [Results](#results)
-5. [Reproduce](#reproduce)
-6. [Tests and CI](#tests-and-ci)
-7. [Limitations](#limitations)
+5. [Tightly coupled LiDAR-inertial odometry](#tightly-coupled-lidar-inertial-odometry)
+6. [Reproduce](#reproduce)
+7. [Tests and CI](#tests-and-ci)
+8. [Limitations](#limitations)
 
 ## Architecture
 
@@ -63,7 +68,9 @@ saved keyframe map ─► relocalizer: Scan Context top-k ─► ICP vs submap �
 | IMU preintegration (own implementation), OXTS IMU reader | `imu.*` |
 | Hand-eye LiDAR–IMU extrinsic, time-offset search | `imu_calib.*` |
 | LiDAR-inertial smoothing (GTSAM `CombinedImuFactor`) | `lio.*` |
-| Apps | `apps/lml_slam.cpp`, `apps/lml_reloc.cpp`, `apps/lml_calib_check.cpp`, `apps/lml_imu.cpp` |
+| IMU propagation and deskewing, gravity/velocity initialisation | `imu_deskew.*` |
+| Tightly coupled LIO (iSAM2, `PointToPlaneFactor`) | `tight_lio.*`, `point_to_plane_factor.hpp` |
+| Apps | `apps/lml_slam.cpp`, `apps/lml_reloc.cpp`, `apps/lml_calib_check.cpp`, `apps/lml_imu.cpp`, `apps/lml_tlio.cpp` |
 | Evaluation (evo ATE/RPE, tables, plots) | `python/lml_eval/`, `scripts/evaluate.py` |
 
 ## The math
@@ -539,6 +546,204 @@ measured against the unperturbed estimate.
   reference time. It is not a measured trigger offset.
 - **LIO input.** The LIO runs use the per-drive 100 Hz estimate.
 
+## Tightly coupled LiDAR-inertial odometry
+
+The LiDAR-inertial smoothing above is loosely coupled: it fuses finished LiDAR odometry poses with
+the IMU. This section adds a second, tightly coupled estimator (`TightLio`, `apps/lml_tlio.cpp`),
+compares it with the LiDAR-only and loosely coupled pipelines on the same drives, and stresses all
+of them with low scan rates and LiDAR outages. Everything is offline processing of the public
+KITTI raw recordings.
+
+### What "tightly coupled" means here
+
+State per scan k: pose X_k = T_nav_imu, velocity V_k, accelerometer and gyro bias B_k, in an iSAM2
+smoother over the whole drive.
+
+```
+IMU 100 Hz ──► preintegrate (t_k-1+τ, t_k+τ] ──► CombinedImuFactor(X,V,B at k-1 → X,V,B at k)
+                                │                                  │
+                         predict X_k, V_k                          ▼
+                                │                  ┌──────── iSAM2 (joint) ◄──┐
+raw scan k ─► IMU deskew from current (X_k, V_k, B_k) ─► point-to-plane       │
+              association at X_k ─► PointToPlaneFactor(X_k): all residuals ───┘
+                                │   repeat (≤ 6 rounds) until the pose stops moving
+                                ▼
+                        keyframe? ─► insert deskewed scan into the voxel map
+```
+
+- **In the same graph.** Every point-to-plane residual of a scan,
+  e_i = √w_i / σ · n_iᵀ (X_k · T_imu_velo · p_i − q_i), is one row of a `PointToPlaneFactor` on
+  X_k. The analytic Jacobian (GTSAM right perturbation) is n_iᵀ R [−[s_i]× I] with
+  s_i = T_imu_velo p_i, tested against numerical derivatives. The factor is optimised jointly with
+  the `CombinedImuFactor`s, so velocity and both biases are estimated from the LiDAR geometry
+  through the IMU factors, and the IMU constrains the LiDAR solution.
+- **Iterated association.** Correspondences and Huber weights are fixed within one iSAM2 update.
+  Between rounds the scan is re-deskewed and re-associated at the new estimate, and the scan's
+  LiDAR factor is replaced (`removeFactorIndices`). This is an ICP-style outer loop inside the
+  smoother, comparable to FAST-LIO's iterated EKF.
+- **IMU deskewing.** Each point gets its sweep time from its azimuth. It is moved with the IMU pose
+  propagated (forwards and, with the exact inverse steps, backwards) from the current estimate of
+  X_k, V_k and B_k, through the LiDAR–IMU extrinsic. The sweep is cut into 101 bins of 1 ms.
+- **Initialisation.** The first 8 scans also run through the LiDAR-only odometry. With those poses
+  mapped into the IMU frame, the preintegration equations are linear in the velocities and the
+  gravity vector; g is solved, constrained to |g| = 9.81 and refined on the sphere. The resulting
+  roll/pitch are compared with the OXTS INS attitude for validation only
+  (`results/tight_lio/init_bias.md`): roll agrees within 0.93° and pitch within 2.93° on the six
+  drives, and the unconstrained |g| lies between 9.68 and 9.88 m/s².
+- **What is not tight:** old scans keep the correspondences they converged with (smoothing moves
+  their poses but does not re-associate them); the local map is built from poses at insertion
+  time; the extrinsic and the time offset τ are the offline values from the sections above, not
+  states; the causal output of scan k is the estimate right after scan k.
+
+### Noise parameters (tuned on one drive, evaluated on five others)
+
+1. **Allan deviation** on the only stationary recording, drive 0017 (12.4 s at 100 Hz, car at rest,
+   `results/tight_lio/noise/allan_0017.json`). The −1/2-slope fit gives floors of
+   3.1·10⁻³ m/s²/√Hz and 9.9·10⁻⁵ rad/s/√Hz. The curves are not clean white noise: there is a
+   vibration bump near τ ≈ 0.15 s and the free log-log slopes are between −0.31 and +0.20. Twelve
+   seconds cannot show a bias random walk, so the bias random walks keep their earlier values.
+
+   ![allan](results/plots/tight_lio_allan_0017.png)
+
+2. **Grid on the train drive 0009 only:** IMU noise = floor × {1, 3, 10, 30, 100}, point sigma
+   {0.05, 0.1, 0.2, 0.5, 1, 2} m. The objective is the mean causal ATE over three versions of 0009
+   (nominal, every 4th scan, outages). The selected setting is floor × 1 with σ = 0.5 m, at
+   a mean ATE of 0.557 m, against 0.62–0.63 m for every setting with σ = 0.05 m
+   (`results/tight_lio/tuning.md`).
+3. **Held-out evaluation** on 0027, 0014, 0023, 0032 and 0039.
+
+**The train-tuned setting does not generalise.** On the held-out drives it is worse than LiDAR-only
+odometry at the nominal rate (mean ATE 2.26 m against 0.57 m). The planned ablation with the
+untuned P17 values (acc 0.05 m/s²/√Hz, gyro 0.005 rad/s/√Hz, σ = 0.05 m) did much better on all
+five held-out drives. It was then also run on the stress configurations. Below it is labelled
+**post-hoc**: it was not selected by the protocol, and choosing it after seeing held-out results
+would be tuning on the test drives. Both are reported.
+
+### Comparison and stress tests
+
+All variants run on the same scans. "Time-aware CV" is the P17 odometry with the
+constant-velocity prediction scaled by the actual scan gap and a coarse-to-fine first registration
+(`--cv-dt`; off by default, so the published numbers above do not change). The loosely coupled rows
+are the P17 smoother run over each LiDAR-only trajectory. The tightly coupled rows are causal unless
+marked. Stress configurations keep the first 2 s at 5 Hz for every method, so all start from the same
+data and the LIO initialises there:
+
+- **sub2:** every 4th original scan (2.5 Hz);
+- **sub4:** every 8th original scan (1.25 Hz);
+- **drop:** 5 Hz with LiDAR outages of 1 s and 2 s alternating every 10 s.
+
+Mean over the five held-out drives (`results/tight_lio/aggregate.md`; per drive in
+`results/tight_lio/table_*.md`):
+
+<!-- BEGIN tight_lio/aggregate -->
+Held-out drives: 2011_09_30_drive_0027, 2011_09_26_drive_0014, 2011_09_26_drive_0023, 2011_09_26_drive_0032, 2011_09_26_drive_0039.
+
+| config | method | mean ATE [m] | median ATE [m] | max ATE [m] | mean drift /50 m [%] | mean RPE rot /50 m [deg] |
+|---|---|---|---|---|---|---|
+| nominal | LiDAR-only odometry (P17) | 0.574 | 0.512 | 0.862 | 0.996 | 0.326 |
+| nominal | LiDAR-only, time-aware CV | 0.560 | 0.513 | 0.785 | 0.986 | 0.327 |
+| nominal | loosely coupled (P17 smoother) over P17 LO | 0.514 | 0.445 | 1.127 | 1.028 | 0.244 |
+| nominal | loosely coupled over time-aware LO | 0.430 | 0.439 | 0.711 | 0.948 | 0.152 |
+| nominal | tightly coupled (train-tuned), causal | 2.263 | 2.187 | 3.689 | 1.931 | 0.331 |
+| nominal | tightly coupled (train-tuned), smoothed | 2.252 | 2.168 | 3.698 | 1.910 | 0.331 |
+| nominal | tightly coupled, P17 noise (post-hoc), causal | 0.554 | 0.517 | 0.778 | 0.982 | 0.309 |
+| nominal | tightly coupled, P17 noise (post-hoc), smoothed | 0.554 | 0.517 | 0.778 | 0.982 | 0.309 |
+| sub2 | LiDAR-only odometry (P17) | 0.681 | 0.576 | 1.386 | 1.111 | 0.314 |
+| sub2 | LiDAR-only, time-aware CV | 0.555 | 0.575 | 0.776 | 0.994 | 0.315 |
+| sub2 | loosely coupled (P17 smoother) over P17 LO | 0.667 | 0.489 | 1.826 | 1.183 | 0.283 |
+| sub2 | loosely coupled over time-aware LO | 0.438 | 0.459 | 0.705 | 0.975 | 0.175 |
+| sub2 | tightly coupled (train-tuned), causal | 1.909 | 2.299 | 2.878 | 1.809 | 0.307 |
+| sub2 | tightly coupled (train-tuned), smoothed | 1.891 | 2.305 | 2.852 | 1.783 | 0.307 |
+| sub2 | tightly coupled, P17 noise (post-hoc), causal | 0.565 | 0.576 | 0.776 | 0.985 | 0.302 |
+| sub2 | tightly coupled, P17 noise (post-hoc), smoothed | 0.565 | 0.576 | 0.776 | 0.985 | 0.302 |
+| sub4 | LiDAR-only odometry (P17) | 55.930 | 69.331 | 115.414 | 94.983 | 36.093 |
+| sub4 | LiDAR-only, time-aware CV | 24.744 | 3.895 | 59.754 | 21.684 | 19.732 |
+| sub4 | loosely coupled (P17 smoother) over P17 LO | 56.121 | 71.806 | 112.541 | 92.380 | 32.026 |
+| sub4 | loosely coupled over time-aware LO | 25.800 | 4.359 | 65.742 | 18.330 | 15.177 |
+| sub4 | tightly coupled (train-tuned), causal | 1.027 | 1.175 | 1.284 | 1.291 | 0.293 |
+| sub4 | tightly coupled (train-tuned), smoothed | 1.010 | 1.168 | 1.257 | 1.276 | 0.294 |
+| sub4 | tightly coupled, P17 noise (post-hoc), causal | 0.547 | 0.593 | 0.787 | 1.016 | 0.295 |
+| sub4 | tightly coupled, P17 noise (post-hoc), smoothed | 0.547 | 0.593 | 0.787 | 1.016 | 0.295 |
+| drop | LiDAR-only odometry (P17) | 23.722 | 19.250 | 43.405 | 19.735 | 3.555 |
+| drop | LiDAR-only, time-aware CV | 5.790 | 0.722 | 26.592 | 2.822 | 2.066 |
+| drop | loosely coupled (P17 smoother) over P17 LO | 39.589 | 40.428 | 49.499 | 44.301 | 9.779 |
+| drop | loosely coupled over time-aware LO | 4.490 | 0.505 | 20.141 | 2.519 | 1.619 |
+| drop | tightly coupled (train-tuned), causal | 1.725 | 1.778 | 2.941 | 1.702 | 0.317 |
+| drop | tightly coupled (train-tuned), smoothed | 1.713 | 1.762 | 2.920 | 1.686 | 0.314 |
+| drop | tightly coupled, P17 noise (post-hoc), causal | 0.550 | 0.523 | 0.764 | 0.982 | 0.309 |
+| drop | tightly coupled, P17 noise (post-hoc), smoothed | 0.550 | 0.523 | 0.764 | 0.982 | 0.309 |
+
+- nominal: lower ATE than every baseline on 0/5 held-out drives (train-tuned), 1/5 (P17 noise, post-hoc)
+- sub2: lower ATE than every baseline on 0/5 held-out drives (train-tuned), 0/5 (P17 noise, post-hoc)
+- sub4: lower ATE than every baseline on 3/5 held-out drives (train-tuned), 3/5 (P17 noise, post-hoc)
+- drop: lower ATE than every baseline on 1/5 held-out drives (train-tuned), 1/5 (P17 noise, post-hoc)
+<!-- END tight_lio/aggregate -->
+
+Drive 0027 (loop, 694 m), from `results/tight_lio/table_*.md`:
+
+| config | method | ATE RMSE [m] | drift /50 m [%] | RPE rot /50 m [deg] | end-point error [m] |
+|---|---|---|---|---|---|
+| nominal | LiDAR-only odometry (P17) | 0.333 | 0.724 | 0.381 | 0.336 |
+| nominal | loosely coupled (P17 smoother) | 0.445 | 0.662 | 0.177 | 1.211 |
+| nominal | tightly coupled, train-tuned | 3.689 | 1.952 | 0.400 | 9.367 |
+| nominal | tightly coupled, P17 noise (post-hoc) | 0.302 | 0.715 | 0.346 | 0.099 |
+| sub4 | LiDAR-only, time-aware CV | 58.621 | 53.077 | 52.254 | 22.831 |
+| sub4 | loosely coupled over time-aware LO | 65.742 | 41.867 | 38.039 | 42.184 |
+| sub4 | tightly coupled, P17 noise (post-hoc) | 0.303 | 0.673 | 0.317 | 0.390 |
+| drop | LiDAR-only, time-aware CV | 26.592 | 9.799 | 9.066 | 63.467 |
+| drop | loosely coupled over time-aware LO | 20.141 | 8.164 | 7.255 | 43.576 |
+| drop | tightly coupled, P17 noise (post-hoc) | 0.325 | 0.724 | 0.337 | 0.836 |
+
+![tight lio ate](results/plots/tight_lio_ate.png)
+
+![0027 with outages](results/plots/tight_lio_0027_drop.png)
+
+Reading the results:
+
+- **Where tight coupling helps.** At 1.25 Hz and with 1–2 s outages it is the only method that
+  stays at its nominal accuracy on every held-out drive: mean ATE 0.55 m in both stress cases.
+  The LiDAR-only odometry fails on several drives and so does the smoother built on it, because a
+  scan-matcher that has diverged gives the smoother wrong relative poses. The IMU prediction gives
+  the tight estimator an initial guess good enough for data association across a 0.8 s gap or a
+  2 s outage. Even the train-tuned setting has a mean ATE of 1.03 m (1.25 Hz) and 1.73 m
+  (outages), against 24.7–56.1 m and 4.5–39.6 m for the four baselines.
+- **Where it does not.** At 5 Hz and 2.5 Hz, the loosely coupled smoother over the time-aware
+  odometry has the lowest mean ATE (0.43–0.44 m against 0.55–0.57 m for the post-hoc tight
+  variant). Its rotational drift is also about half (0.15–0.18° against 0.30–0.31° per 50 m). Two
+  reasons: that smoother is a batch optimisation over the full drive, and with σ = 0.05 m the tight
+  estimator is dominated by the LiDAR term. Tight coupling has the lowest ATE on only 1 of 5
+  held-out drives at nominal rate and 0 of 5 at 2.5 Hz.
+- **Not a win everywhere under stress either.** With outages, the best baseline on each drive
+  (time-aware LiDAR-only odometry or its smoother) beats tight coupling on four of the five
+  held-out drives, for example 0014 with 0.226 m loosely coupled against 0.523 m. Their mean is
+  dominated by the failure on 0027 (20–27 m). At 1.25 Hz, tight coupling has the lowest ATE on
+  three of five held-out drives; the time-aware baselines fail on 0027 and 0014 (58–66 m) and
+  degrade on 0039 (3.9–4.4 m), but are better on 0023 and 0032.
+- **Smoothing vs causal.** The smoothed tight trajectories differ from the causal ones by at most
+  0.03 m of ATE in any run. The LiDAR factors dominate the IMU at these weights, so later
+  information barely revises earlier poses.
+- **Tuning lesson.** One train drive was not enough to choose the IMU/LiDAR weighting. The setting
+  it picked trusts the IMU far more than the held-out drives support.
+
+Ablations (nominal, `results/tight_lio/ablation.md`): with the P17 noise values, IMU
+deskewing and constant-velocity deskewing (from the estimator's own last two states) are within
+0.005 m of ATE and 0.014° of rotational RPE of each other on every drive, and both beat no
+deskewing on all five held-out drives (0027: 0.302 m with IMU deskew, 0.409 m without). At 5 Hz on
+a car the motion over one sweep is close to constant velocity, so the IMU adds little to deskewing
+here. On the train drive 0009, no deskewing is better (0.466 m against 0.611 m); this is not
+explained. With the train-tuned noise the ranking is inconsistent across drives.
+
+Runtime (`results/tight_lio/runtime.md`), offline on a laptop under WSL2: in sequential runs with 4 OpenMP threads at the nominal
+rate, the tight estimator (P17 noise) takes 21–75 ms per scan on average (p95 39–134 ms) with
+2.5–3.1 re-association rounds. The LiDAR-only odometry measured in the same session took 49–193 ms
+per scan. The laptop was shared with other workloads during these runs (load average about 10–13
+on 12 logical CPUs). All timings here are therefore higher than the idle-machine numbers above
+(36.5 ms per scan for the same LiDAR-only odometry on 0027). Compare them with each other only.
+
+**Caveat.** The IMU and the ground truth come from the same OXTS RT3003, and the reference is that
+unit's GPS-aided INS solution. IMU-aided results are therefore not independent of the reference.
+They rank variants; they are not an independent accuracy claim.
+
 ## Reproduce
 
 Dependencies on Ubuntu 24.04:
@@ -572,6 +777,11 @@ done
 # (the 2011_09_26 scans, images and calibration come from the regular KITTI raw downloads)
 
 scripts/run_experiments.sh          # runs everything, then scripts/evaluate.py writes results/
+# tightly coupled LIO: Allan floor (needs the 100 Hz OXTS of 2011_09_26_drive_0017 in KITTI_EXTRA),
+# tuning on 0009, evaluation on all drives and stress configs, timing, then results/tight_lio/
+python3 scripts/fetch_kitti_raw.py 2011_09_26_drive_0017 --archive extract --out EXTRA_DIR \
+  --include '*/oxts/*' --concat EXTRA_DIR/2011_09_26_drive_0017_oxts100.txt
+KITTI_EXTRA=EXTRA_DIR scripts/run_tight_lio.sh
 python3 scripts/update_readme_tables.py
 ```
 
@@ -584,11 +794,16 @@ build/apps/lml_reloc --map map.bin --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --cal
 build/apps/lml_calib_check --drives D1,D2 --calib-dir CALIB_DIR --out trials.csv
 build/apps/lml_imu --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu calib_imu_to_velo.txt \
   --odometry out/odometry.tum --imu100 DRIVE_oxts100.txt --imu100-timestamps EXTRACT/oxts/timestamps.txt --out imu/
+build/apps/lml_tlio --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu calib_imu_to_velo.txt \
+  --imu100 DRIVE_oxts100.txt --imu100-timestamps EXTRACT/oxts/timestamps.txt --time-offset-ms TAU \
+  --out tlio/ [--deskew imu|cv|none] [--acc-noise X --gyro-noise X --lidar-sigma X]
+# stress options for lml_slam, lml_imu and lml_tlio: --stride N, --drop a:b,c:d, --keep-head S;
+# lml_slam --cv-dt: time-aware constant velocity; lml_imu --lio-only --time-offset-ms TAU
 ```
 
 ## Tests and CI
 
-- **gtest** (`ctest`): 67 tests on synthetic fixtures only. They cover:
+- **gtest** (`ctest`): 82 tests on synthetic fixtures only. They cover:
   - SE(3) identities and analytic vs numeric Jacobians;
   - voxel map and plane fitting, including the reach of the neighbour search;
   - point-to-plane and GICP recovery of a known transform, and coarse-to-fine recovery of a 6.7 m
@@ -605,8 +820,15 @@ build/apps/lml_imu --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu calib_imu
   - IMU preintegration against a known trajectory and against GTSAM, bias Jacobians against
     finite differences, and the SO(3) right Jacobian;
   - hand-eye recovery on synthetic AX = XB, including the yaw-only degeneracy;
-  - time-offset recovery on a synthetic gyro.
-- **pytest** (`tests/python`, 9 tests): metric helpers, IMU calibration summaries, evo ATE/RPE on synthetic trajectories, threshold
+  - time-offset recovery on a synthetic gyro;
+  - IMU propagation against a known motion, backward propagation as the exact inverse, bias
+    removal, IMU deskewing of a synthetically distorted scan, gravity/velocity initialisation;
+  - the point-to-plane factor Jacobian against numerical derivatives, GTSAM preintegration against
+    the known motion and the own preintegrator, bias recovery from known poses, accelerometer-bias
+    observability (marginal covariances, straight vs weaving), and an end-to-end regression of
+    the tightly coupled LIO on a 21-scan synthetic clip with a biased IMU;
+  - frame selection for the stress tests.
+- **pytest** (`tests/python`, 11 tests): metric helpers, the Allan deviation, IMU calibration summaries, evo ATE/RPE on synthetic trajectories, threshold
   selection, the ground-truth sanity check, and README table sync.
 - **CI:** `scripts/ci_local.sh` runs clang-format, build, ctest, ruff and pytest.
   `.github/workflows/ci.yml` does the same on `ubuntu-24.04`. No dataset is used in CI.
@@ -630,13 +852,20 @@ build/apps/lml_imu --drive DRIVE_DIR --oxts DRIVE_DIR/oxts --calib-imu calib_imu
   - translation errors of 5–10 cm are mostly undetectable with edge alignment at these ranges;
   - the "true" extrinsic is KITTI's provided calibration, which has its own error;
   - refinement estimates rotation only.
-- **Deskewing.** It uses a constant-velocity model from the previous frame. The IMU is used only
-  in the smoothing back end, not for deskewing.
+- **Deskewing.** The LiDAR-only odometry uses a constant-velocity model from the previous frame.
+  The tightly coupled LIO deskews with the IMU; at 5 Hz on these drives that is no better than
+  its constant-velocity deskew.
 - **LiDAR–IMU:**
   - The IMU and the ground truth come from the same OXTS unit, so IMU-aided accuracy is not
     independently verified.
-  - The LiDAR-inertial graph is a batch smoother over LiDAR odometry poses. It is not a tightly
-    coupled LiDAR-inertial odometry: the IMU does not enter scan registration.
+  - The P17 LiDAR-inertial graph is a batch smoother over LiDAR odometry poses (loosely coupled).
+    The tightly coupled LIO is a separate estimator. It does not re-associate old scans, does not
+    move the map after smoothing, and keeps the extrinsic and time offset fixed at offline values.
+  - Tight-LIO noise tuning on one train drive picked a setting that did not generalise; the
+    better-performing P17 noise values are a post-hoc choice (see the section). At the nominal
+    rate the loosely coupled smoother has lower ATE and rotational drift than the tight estimator.
+  - The Allan analysis uses 12.4 s of one stationary drive; the bias random walks are not
+    identified from data.
   - Hand-eye yaw and the vertical lever arm are poorly or not observable from road driving.
     Translation uses INS increments, not pure IMU data.
   - The time offset reflects the pose-time convention as well as any clock offset. No independent
