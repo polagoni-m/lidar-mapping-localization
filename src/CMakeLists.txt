@@ -9,6 +9,7 @@ add_library(lml_core
   calib_check.cpp
   imu.cpp
   imu_calib.cpp
+  imu_deskew.cpp
 )
 target_include_directories(lml_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(lml_core PUBLIC Eigen3::Eigen Sophus::Sophus OpenMP::OpenMP_CXX)
@@ -33,6 +34,7 @@ add_library(lml_mapping
   map_io.cpp
   relocalization.cpp
   lio.cpp
+  tight_lio.cpp
 )
 target_link_libraries(lml_mapping PUBLIC lml_core PRIVATE lml_gtsam)
 target_compile_options(lml_mapping PRIVATE ${LML_WARNINGS})
