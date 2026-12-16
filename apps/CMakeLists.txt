@@ -15,3 +15,7 @@ target_compile_options(lml_calib_check PRIVATE ${LML_WARNINGS})
 add_executable(lml_imu lml_imu.cpp)
 target_link_libraries(lml_imu PRIVATE lml_core lml_mapping)
 target_compile_options(lml_imu PRIVATE ${LML_WARNINGS})
+
+add_executable(lml_tlio lml_tlio.cpp)
+target_link_libraries(lml_tlio PRIVATE lml_core lml_mapping)
+target_compile_options(lml_tlio PRIVATE ${LML_WARNINGS})
