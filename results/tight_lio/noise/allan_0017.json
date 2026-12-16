@@ -1,0 +1,92 @@
+{
+  "source": "2011_09_26_drive_0017_oxts100.txt",
+  "samples_total": 1242,
+  "rate_hz": 100.03000899247807,
+  "max_timestamp_gap_s": 0.010290999998687766,
+  "stationary_threshold_mps": 0.05,
+  "stationary_samples": 1242,
+  "stationary_duration_s": 12.416274001268903,
+  "max_speed_in_segment_mps": 0.016031674429341957,
+  "mean_specific_force": [
+    -0.13369264872146677,
+    -0.12064459685908686,
+    9.807110590425866
+  ],
+  "axes": {
+    "acc_x": {
+      "N": 0.0031240817744527215,
+      "fit_tau_max_s": 0.3,
+      "fit_points": 16,
+      "free_slope": 0.19657302745497282,
+      "min_adev": 0.000501480555997539,
+      "tau_at_min_s": 4.138758000422968,
+      "bias_instability": 0.000755241801201113,
+      "sample_std": 0.02040178778993566,
+      "N_from_std": 0.0020398727293254966
+    },
+    "acc_y": {
+      "N": 0.0013623999450016772,
+      "fit_tau_max_s": 0.3,
+      "fit_points": 16,
+      "free_slope": -0.0832469973110501,
+      "min_adev": 0.00012969537785352452,
+      "tau_at_min_s": 3.5489350003626896,
+      "bias_instability": 0.00019532436423723573,
+      "sample_std": 0.009385270183594523,
+      "N_from_std": 0.0009383862287946354
+    },
+    "acc_z": {
+      "N": 0.0014521440390726657,
+      "fit_tau_max_s": 0.3,
+      "fit_points": 16,
+      "free_slope": -0.19321477164648795,
+      "min_adev": 0.00015985445020639847,
+      "tau_at_min_s": 4.138758000422968,
+      "bias_instability": 0.00024074465392529888,
+      "sample_std": 0.010798187458071668,
+      "N_from_std": 0.001079656760900681
+    },
+    "gyro_x": {
+      "N": 6.441518700898729e-05,
+      "fit_tau_max_s": 0.3,
+      "fit_points": 16,
+      "free_slope": -0.21029444091830682,
+      "min_adev": 3.288027798489693e-05,
+      "tau_at_min_s": 0.7597720000776462,
+      "bias_instability": 4.951849094110984e-05,
+      "sample_std": 0.00046147726059556825,
+      "N_from_std": 4.6140803383765806e-05
+    },
+    "gyro_y": {
+      "N": 9.86408275634015e-05,
+      "fit_tau_max_s": 0.3,
+      "fit_points": 16,
+      "free_slope": -0.17746452714513325,
+      "min_adev": 1.5537966035726186e-05,
+      "tau_at_min_s": 4.138758000422968,
+      "bias_instability": 2.3400551258623774e-05,
+      "sample_std": 0.0007083064493607666,
+      "N_from_std": 7.082001954599074e-05
+    },
+    "gyro_z": {
+      "N": 7.18574974521889e-05,
+      "fit_tau_max_s": 0.3,
+      "fit_points": 16,
+      "free_slope": -0.31243042678574234,
+      "min_adev": 1.973150748440757e-05,
+      "tau_at_min_s": 4.138758000422968,
+      "bias_instability": 2.971612572952947e-05,
+      "sample_std": 0.0005467341795523394,
+      "N_from_std": 5.466521633016573e-05
+    }
+  },
+  "derived": {
+    "acc_noise": 0.0031240817744527215,
+    "gyro_noise": 9.86408275634015e-05,
+    "rule": "largest -1/2-slope fit over the three axes",
+    "acc_noise_from_std": 0.0020398727293254966,
+    "gyro_noise_from_std": 7.082001954599074e-05,
+    "slope_check": "free log-log slopes on tau <= tau_max are listed per axis; white noise is -0.5",
+    "bias_random_walk": "not identifiable from this record (needs the +1/2 slope region)"
+  }
+}
