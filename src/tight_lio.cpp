@@ -306,10 +306,12 @@ struct TightLio::Impl {
       if (lidar) {
         graph.emplace_shared<PointToPlaneFactor>(X(k), corr, T_imu_velo, p.lidar_sigma);
       }
-      const gtsam::ISAM2Result r =
-          isam.update(graph, it == 0 ? new_values : gtsam::Values(), to_remove);
-      to_remove.clear();
+      // A later round with too few correspondences keeps the previous round's LiDAR factor rather
+      // than removing it, so the scan does not silently become an IMU-only update.
+      const gtsam::ISAM2Result r = isam.update(graph, it == 0 ? new_values : gtsam::Values(),
+                                               lidar ? to_remove : gtsam::FactorIndices());
       if (lidar) {
+        to_remove.clear();
         to_remove.push_back(r.newFactorsIndices.back());
       }
       for (int s = 1; s < p.isam_steps; ++s) {
@@ -320,7 +322,9 @@ struct TightLio::Impl {
       bc = isam.calculateEstimate<gtsam::imuBias::ConstantBias>(B(k));
       const SE3 d = Xc.inverse() * Xn;
       Xc = Xn;
-      out.correspondences = lidar ? static_cast<int>(corr.size()) : 0;
+      if (lidar) {
+        out.correspondences = static_cast<int>(corr.size());
+      }
       if (!lidar ||
           (d.so3().log().norm() < p.converge_rot && d.translation().norm() < p.converge_trans)) {
         ++it;
