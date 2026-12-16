@@ -1,0 +1,22 @@
+{
+  "drive": "2011_09_26_drive_0032_sync",
+  "scans": 195,
+  "stride": 1,
+  "drop_windows": 0,
+  "deskew": "imu",
+  "time_offset_ms": 73.03,
+  "params": {"acc_noise": 0.00312408, "gyro_noise": 9.86408e-05, "acc_bias_rw": 0.001, "gyro_bias_rw": 0.0001, "lidar_sigma": 0.5, "init_scans": 8, "max_iterations": 6},
+  "init": {"ok": true, "gravity_imu0": [-0.271761, -0.273953, -9.80241], "gravity_norm_free": 9.78875, "tilt_from_free_deg": 0, "residual_rms": 0.0213459, "roll_pitch_deg": [1.60086, -1.58744], "oxts_roll_pitch_deg": [2.08293, 0.00280749], "v0_imu0": [15.1921, 0.0362294, 0.059403]},
+  "final_gyro_bias_smoothed": [-1.11015e-05, -0.000956306, -0.00142648],
+  "final_acc_bias_smoothed": [0.0446741, 0.0939545, 0.014283],
+  "scans_without_lidar_factor": 0,
+  "mean_iterations": 2.69231,
+  "ms_mean": 57.9782,
+  "ms_median": 59.4301,
+  "ms_p95": 84.4385,
+  "ms_max": 131.118,
+  "scan_io_ms_total": 238.711,
+  "wall_time_s": 12.2257,
+  "gt_path_length_m": 577.041,
+  "omp_threads": 3
+}
